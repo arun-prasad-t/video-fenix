@@ -20,7 +20,7 @@ In-app strings still say Firefox in many places. The launcher name is changed. A
 
 ## Launcher icon
 
-The default adaptive icon is a warm ivory play mark (`#F4F1EA`) on `#14161C`. The same mark is the monochrome icon, so a themed launcher can tint it. Settings still offers Firefox's alternate icon artwork.
+The default adaptive icon is a browser window: an ivory page, a short address bar, and a play mark in the page, on `#14161C`. The monochrome icon is the same window, so a themed launcher can tint it. Settings still offers Firefox's alternate icon artwork.
 
 ## Get a tree you can build
 

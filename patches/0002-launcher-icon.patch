@@ -1,8 +1,8 @@
 diff --git a/mobile/android/fenix/app/src/main/res/drawable/ic_launcher_foreground.xml b/mobile/android/fenix/app/src/main/res/drawable/ic_launcher_foreground.xml
-index 8c5623c6..77da6457 100644
+index 8c5623c666..e12c2c983c 100644
 --- a/mobile/android/fenix/app/src/main/res/drawable/ic_launcher_foreground.xml
 +++ b/mobile/android/fenix/app/src/main/res/drawable/ic_launcher_foreground.xml
-@@ -2,26 +2,12 @@
+@@ -2,26 +2,17 @@
     - License, v. 2.0. If a copy of the MPL was not distributed with this
     - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
  <vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -11,7 +11,6 @@ index 8c5623c6..77da6457 100644
      android:height="108dp"
      android:viewportWidth="108"
      android:viewportHeight="108">
-+    <!-- Rounded play, shifted right so the mark sits on the optical center. -->
      <path
 -        android:pathData="M78 44.4c-1.2-2.7-3.8-6-5.7-6.8-0.5-0.2-1.2 00.5-1 1-2.8-3.3-6-6.3-8-10.2l-0.6-1.3c-0.3-0.5-1-0.6-1.7-0a20 20 0 0 0-8.6 13.6c-0.5 0-3.3 0.3-3 1.8 0.7 1.3 1.8 0 3.2 0 4.4-0.3 7 0.7 9.4 3-1.6-0.3-4-0.6-4 0.9 0 0.5 1.3 1 1.8 1.5a9 9 0 0 1 3.5 9.3 9.2 9.2 0 0 1-10 7.6c-8.7-0.5-9.7-8.3-9.7-8.3 1.3-3 5.6-3.6 6.6-3.5 1.4 0 1.8-0.3 2.8-1 2-1.6 2.5-3 1.2-3.5-1-0.5-3-1.4-4.3-2.4-3-2-2.4-2.4-3.6-3-0.3-1.6-0.4-2.3-0.2-4 0-1 0.5-1.8 0-2-0.6-0.5-0.7-0.3-1.2-0-2.3 0.8-4.3 3-5 3.7a17 17 0 0 1-0.4-4c0.2-1.3-0.5-2-1.8-1a22.7 22.7 0 0 0-9.6 19.5 26 26 0 1 0 50-10.5zm-18.8-3c-1.6-0.5-3.3-1-5-1 0.2-2.8 2.6-7.6 4.4-9.2-0.7 2-1.3 7 0.6 10.2zm0.5-5.5c0-3.6 0.7-5 1.5-6.7a29.7 29.7 0 0 0 2.5 3.6c3.7 4.4 8 8 10 13.3 1 2.3-0 8.4-4 12a13 13 0 0 0-1.3-8c-0.8-1-1.5-2.3-2.6-3-2.2-3.5-2.4-2.7-4-4.8a11.2 11.2 0 0 1-2.2-6.6zm1.6 28c5-4 5.4-12 0.7-16.6 7.8 2.6 6.2 12 5.2 13.3-1 1.3-3.8 2.4-6 3.4zm-9.8-13.5c0 1.2-1.8 0.3-5 1.2-3 0.8-4.2 3.3-4.2 3.3 0-0.8 0.2-2.4-0.3-2.8-0.3-0.4-1-0.2-1.7-0.4a5.4 5.4 0 0 1-3.6-2.3c2.8-1.5 5.7-1 8.5 0.4 1.8 1 4.3 0.5 6.3 0.6zm-7.3-11.3s-0.2 1.3 0 2.7c0 0-1.6-0.5-2.7-0.5 1-1 2.7-2.2 2.7-2.2zM30 54.5c-1-5.4 2.4-13 7.6-17 0 2 0 4.3 1.3 5.4 0.3 0.2 1 0 1.8 0 1.4 0 3 0.4 4.2 1.2 1.7 1.2 2.2 2.8 6.5 4.7 0 0-4 0-5.2-0.3-2-0.6-3.3-1.7-7.3-1.5-1.7 0-4.8 1.4-4.5 2.3 0.7 2.6 3.6 4.3 6 4.5-0.8 7 7.3 13.4 14.5 13.2a21 21 0 0 0 20.2-14.3c0.3 4.8-1 10-4 13.6C66 73 58 75.2 49.3 73.7a24 24 0 0 1-19.2-19.2zm48 2.8a24.3 24.3 0 0 1-45.8 7.4c5.4 7.2 12 10.8 20.6 11 11.5 0.6 20.8-6 23.5-16.8 1.5-6-0-11.3-1.6-16.7a22.7 22.7 0 0 1 3.3 15z">
 -        <aapt:attr name="android:fillColor">
@@ -30,13 +29,19 @@ index 8c5623c6..77da6457 100644
 -        </aapt:attr>
 -    </path>
 +        android:fillColor="#F4F1EA"
-+        android:pathData="M45.3,36.8C43.2,35.6 40.7,37.1 40.7,39.4L40.7,68.6C40.7,70.9 43.2,72.4 45.3,71.2L71.4,56.0C73.5,54.8 73.5,53.2 71.4,52.0Z" />
++        android:pathData="M40,30H68A8,8 0 0 1 76,38V70A8,8 0 0 1 68,78H40A8,8 0 0 1 32,70V38A8,8 0 0 1 40,30Z" />
++    <path
++        android:fillColor="#14161C"
++        android:pathData="M42.5,36H65.5A2.5,2.5 0 0 1 65.5,41H42.5A2.5,2.5 0 0 1 42.5,36Z" />
++    <path
++        android:fillColor="#14161C"
++        android:pathData="M49.5,51.2C48.4,50.5 47,51.3 47,52.6L47,67.4C47,68.7 48.4,69.5 49.5,68.8L62.2,61.2C63.4,60.5 63.4,58.5 62.2,57.8Z" />
  </vector>
 diff --git a/mobile/android/fenix/app/src/main/res/drawable/ic_launcher_monochrome.xml b/mobile/android/fenix/app/src/main/res/drawable/ic_launcher_monochrome.xml
-index 76461694..6dd10fef 100644
+index 764616943f..eaa505b54b 100644
 --- a/mobile/android/fenix/app/src/main/res/drawable/ic_launcher_monochrome.xml
 +++ b/mobile/android/fenix/app/src/main/res/drawable/ic_launcher_monochrome.xml
-@@ -4,14 +4,10 @@
+@@ -4,14 +4,11 @@
     - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
  <vector xmlns:android="http://schemas.android.com/apk/res/android"
      android:width="108dp"
@@ -53,10 +58,11 @@ index 76461694..6dd10fef 100644
 -        android:fillColor="#20123A"/>
 -  </group>
 +        android:fillColor="#000000"
-+        android:pathData="M45.3,36.8C43.2,35.6 40.7,37.1 40.7,39.4L40.7,68.6C40.7,70.9 43.2,72.4 45.3,71.2L71.4,56.0C73.5,54.8 73.5,53.2 71.4,52.0Z" />
++        android:fillType="evenOdd"
++        android:pathData="M40,30H68A8,8 0 0 1 76,38V70A8,8 0 0 1 68,78H40A8,8 0 0 1 32,70V38A8,8 0 0 1 40,30Z M42.5,36H65.5A2.5,2.5 0 0 1 65.5,41H42.5A2.5,2.5 0 0 1 42.5,36Z M49.5,51.2C48.4,50.5 47,51.3 47,52.6L47,67.4C47,68.7 48.4,69.5 49.5,68.8L62.2,61.2C63.4,60.5 63.4,58.5 62.2,57.8Z" />
  </vector>
 diff --git a/mobile/android/fenix/app/src/main/res/values/colors.xml b/mobile/android/fenix/app/src/main/res/values/colors.xml
-index c84d046b..6d88e56f 100644
+index c84d046b28..6d88e56fee 100644
 --- a/mobile/android/fenix/app/src/main/res/values/colors.xml
 +++ b/mobile/android/fenix/app/src/main/res/values/colors.xml
 @@ -258,7 +258,7 @@
