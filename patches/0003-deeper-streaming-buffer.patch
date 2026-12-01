@@ -1,0 +1,103 @@
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/video/WatchMode.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/video/WatchMode.kt
+index 7684c85..f334fe5 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/video/WatchMode.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/video/WatchMode.kt
+@@ -9,15 +9,18 @@ import org.mozilla.geckoview.GeckoPreferenceController
+ import org.mozilla.geckoview.GeckoPreferenceController.PREF_BRANCH_USER
+ 
+ /**
+- * Raises Gecko's media read-ahead so a slow origin can fill a deep buffer
+- * instead of stalling every few seconds.
++ * Raises Gecko's media buffers so a slow origin can keep playing instead of
++ * stalling every few seconds.
+  *
+- * Stock Gecko on a cellular network keeps about 32 MB and 30 seconds of
+- * media, then stops reading. The next hiccup drains that window and the
+- * connection has to slow-start again. These user prefs apply on every
+- * network. They affect progressive playback that goes through Gecko's media
+- * cache. Media Source playback (most site players, including YouTube) keeps
+- * its own buffer in page script; that path needs a later change.
++ * Progressive files go through Gecko's media cache. Stock cellular settings
++ * keep about 32 MB and 30 seconds, then stop reading. Watch mode keeps about
++ * 1 GB available and reads 10 minutes ahead on every network.
++ *
++ * Site players, including YouTube, use Media Source Extensions and keep their
++ * own buffer in page script. Gecko still throws that data away once it passes
++ * an eviction ceiling (150 MB of video, 20 MB of audio). Watch mode raises
++ * the ceiling, turns on the hardware decoder, and allows VP9, which Android
++ * leaves off until a benchmark or a hardware decoder says otherwise.
+  */
+ object WatchMode {
+     private const val LOG_TAG = "WatchMode"
+@@ -31,7 +34,24 @@ object WatchMode {
+     /** Seconds of buffer below which reading resumes. Stock cellular default is 10. */
+     private const val RESUME_THRESHOLD_SECONDS = 120
+ 
++    /** Stock Media Source video eviction ceiling is 150 MiB. */
++    private const val MSE_VIDEO_EVICTION_BYTES = 512 * 1024 * 1024
++
++    /** Stock Media Source audio eviction ceiling is 20 MiB. */
++    private const val MSE_AUDIO_EVICTION_BYTES = 64 * 1024 * 1024
++
++    /** In-memory cache for one small media file, in kilobytes. Stock is 8192. */
++    private const val MEMORY_CACHE_MAX_KB = 65_536
++
++    /** Stock allows 6 persistent connections to one server. */
++    private const val CONNECTIONS_PER_SERVER = 12
++
+     fun apply() {
++        intPrefs.forEach { (name, value) -> setInt(name, value) }
++        boolPrefs.forEach { (name, value) -> setBool(name, value) }
++    }
++
++    private val intPrefs =
+         listOf(
+             "media.cache_size" to CACHE_SIZE_KB,
+             "media.cache_size.cellular" to CACHE_SIZE_KB,
+@@ -39,14 +59,37 @@ object WatchMode {
+             "media.cache_readahead_limit.cellular" to READAHEAD_LIMIT_SECONDS,
+             "media.cache_resume_threshold" to RESUME_THRESHOLD_SECONDS,
+             "media.cache_resume_threshold.cellular" to RESUME_THRESHOLD_SECONDS,
+-        ).forEach { (name, value) ->
+-            GeckoPreferenceController.setGeckoPref(name, value, PREF_BRANCH_USER)
+-                .accept(
+-                    { _: Void? -> Log.i(LOG_TAG, "set $name=$value") },
+-                    { error: Throwable? ->
+-                        if (error != null) Log.e(LOG_TAG, "failed to set $name", error)
+-                    },
+-                )
+-        }
++            "media.memory_cache_max_size" to MEMORY_CACHE_MAX_KB,
++            "media.mediasource.eviction_threshold.video" to MSE_VIDEO_EVICTION_BYTES,
++            "media.mediasource.eviction_threshold.audio" to MSE_AUDIO_EVICTION_BYTES,
++            "network.http.max-persistent-connections-per-server" to CONNECTIONS_PER_SERVER,
++        )
++
++    private val boolPrefs =
++        listOf(
++            "media.android-media-codec.enabled" to true,
++            "media.android-media-codec.preferred" to true,
++            "media.mediasource.enabled" to true,
++            "media.mediasource.vp9.enabled" to true,
++        )
++
++    private fun setInt(name: String, value: Int) {
++        GeckoPreferenceController.setGeckoPref(name, value, PREF_BRANCH_USER)
++            .accept(
++                { _: Void? -> Log.i(LOG_TAG, "set $name=$value") },
++                { error: Throwable? ->
++                    if (error != null) Log.e(LOG_TAG, "failed to set $name", error)
++                },
++            )
++    }
++
++    private fun setBool(name: String, value: Boolean) {
++        GeckoPreferenceController.setGeckoPref(name, value, PREF_BRANCH_USER)
++            .accept(
++                { _: Void? -> Log.i(LOG_TAG, "set $name=$value") },
++                { error: Throwable? ->
++                    if (error != null) Log.e(LOG_TAG, "failed to set $name", error)
++                },
++            )
+     }
+ }
