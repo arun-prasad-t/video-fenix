@@ -1,0 +1,85 @@
+diff --git a/mobile/android/fenix/app/nimbus.fml.yaml b/mobile/android/fenix/app/nimbus.fml.yaml
+index 8ebaa678..ad3b6631 100644
+--- a/mobile/android/fenix/app/nimbus.fml.yaml
++++ b/mobile/android/fenix/app/nimbus.fml.yaml
+@@ -943,17 +943,7 @@ features:
+         description: >
+           Whether or not to enable drag and drop for tab groups.
+         type: Boolean
+-        default: false
+-    defaults:
+-      - channel: release
+-        value:
+-          enabled: false
+-      - channel: beta
+-        value:
+-          enabled: true
+-      - channel: nightly
+-        value:
+-          enabled: true
++        default: true
+   tab-groups-onboarding:
+     description: Control the visibility of onboarding for tab groups.
+     variables:
+@@ -969,17 +959,7 @@ features:
+         description: >
+           Whether or not to enable live reorder for tab groups drag and drop.
+         type: Boolean
+-        default: false
+-    defaults:
+-      - channel: release
+-        value:
+-          enabled: false
+-      - channel: beta
+-        value:
+-          enabled: false
+-      - channel: nightly
+-        value:
+-          enabled: false
++        default: true
+   tab-groups-ungroup:
+     description: Control whether the ungroup option is available for tab groups.
+     variables:
+@@ -995,7 +975,7 @@ features:
+         description: >
+           Whether or not to enable the tab groups strip.
+         type: Boolean
+-        default: false
++        default: true
+ 
+   marketing-onboarding-card:
+     description: A temporary feature to control the marketing onboarding card shown during the onboarding flow.
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/TabManagementFeatureHelper.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/TabManagementFeatureHelper.kt
+index 42479d25..ebd6018f 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/TabManagementFeatureHelper.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/TabManagementFeatureHelper.kt
+@@ -46,10 +46,10 @@ data object DefaultTabManagementFeatureHelper : TabManagementFeatureHelper {
+         get() = Config.channel.isDebug || FxNimbus.features.tabGroups.value().enabled
+ 
+     override val tabGroupsDragAndDropEnabled: Boolean
+-        get() = Config.channel.isDebug || FxNimbus.features.tabGroupsDragAndDrop.value().enabled
++        get() = true
+ 
+     override val tabGroupsLiveReorderEnabled: Boolean
+-        get() = FxNimbus.features.tabGroupsLiveReorder.value().enabled
++        get() = true
+ 
+     override val ungroupTabGroupEnabled: Boolean
+         get() = Config.channel.isDebug || FxNimbus.features.tabGroupsUngroup.value().enabled
+@@ -58,12 +58,12 @@ data object DefaultTabManagementFeatureHelper : TabManagementFeatureHelper {
+         get() = Config.channel.isDebug || FxNimbus.features.tabGroupsOnboarding.value().enabled
+ 
+     override val tabGroupsStripEnabled: Boolean
+-        get() = FxNimbus.features.tabGroupsStrip.value().enabled
++        get() = true
+ 
+-    // Opt in via Secret Settings. Defaulting this on adds a browser menu row that pushes Print out
+-    // of the main menu's visible area, which the Print UI tests rely on.
++    // Video Fenix shows Add to group in the browser menu. Secret Settings can
++    // still turn the row off.
+     override val showTabGroupsInMenu: Boolean
+-        get() = false
++        get() = true
+ }
+ 
+ val LocalTabManagementFeatureHelper =

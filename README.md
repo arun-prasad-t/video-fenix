@@ -14,9 +14,35 @@ Video Fenix is not affiliated with Mozilla. Firefox and Firefox for Android are 
 - Drops Firefox's `sharedUserId`, so a release build does not try to share data with Firefox.
 - On startup, raises Gecko's media cache and read-ahead, including the cellular values. Stock Fenix keeps about 32 MB and 30 seconds of media on cellular, then pauses the download. A slow link then stalls and has to ramp up again. Watch mode keeps about 1 GB available to the cache and reads 10 minutes ahead.
 
-That buffer covers progressive video that Gecko's media cache handles. Site players that use Media Source Extensions, including YouTube, keep their own buffer in page script. Those need a separate change.
+That buffer covers progressive video that Gecko's media cache handles. Site players that use Media Source Extensions, including YouTube, keep their own buffer in page script. The next patch raises the ceiling Gecko uses before it discards that buffer.
 
 In-app strings still say Firefox in many places. The launcher name is changed. A branding pass has to land before any public release.
+
+## Streaming
+
+`patches/0003-deeper-streaming-buffer.patch`
+
+On top of the media cache from the first patch, startup also sets:
+
+- Media Source eviction ceilings of 512 MB of video and 64 MB of audio. Stock Gecko drops Media Source data after about 150 MB of video and 20 MB of audio, which is the buffer YouTube and other site players are allowed to keep.
+- VP9 for Media Source. Android leaves it off until a benchmark or a hardware decoder opts in. YouTube uses VP9 for a lot of streams.
+- The Android hardware decoder, forced on.
+- A 64 MB in-memory cache for a single small file, up from 8 MB.
+- 12 persistent connections to one server, up from 6, so an adaptive player can fetch several segments at once.
+
+The page still decides how far ahead to buffer. This change stops Gecko from throwing that data away early, and it lets the player pick a VP9 stream.
+
+## Tab groups
+
+`patches/0004-chrome-style-tab-groups.patch`
+
+Firefox 161 already implements tab groups: a name, a color, drag one tab onto another, and a groups page in the tab manager. The debug build left three pieces off. This patch turns them on.
+
+- Drag a tab onto another to group them. The group follows your finger while you reorder.
+- The browser menu gains Add to group. Open the menu, tap More, then Add to group, and pick a new group or an existing one. You can name it and pick a color. Secret Settings can hide that menu row again.
+- While the open tab is in a group, a strip lists the other tabs in that group, the same idea as Chrome's group chip. Tap one to switch, or add a tab to the group from the strip.
+
+Groups are saved with the profile. Ungroup, edit, share, and delete are the actions already built into the tab manager.
 
 ## Launcher icon
 
@@ -43,9 +69,9 @@ The APK is copied to `outputs/`. The script pins an artifact-mode mozconfig, lim
 
 ## GitHub build
 
-Pushes to `main` run `.github/workflows/debug-apk.yml` on a free public-repo runner. The job clones Firefox 161, applies the patches, and uploads `fenix-arm64-v8a-debug.apk`. Download it from the workflow run’s Artifacts. That file is the phone build: it includes `lib/arm64-v8a/libxul.so`. The first run takes a long time because it downloads the SDK and GeckoView.
+Pushes to `main`, and pull requests into `main`, run `.github/workflows/debug-apk.yml` on a free public-repo runner. The job clones Firefox 161, applies the patches, and uploads `fenix-arm64-v8a-debug.apk`. Download it from the workflow run’s Artifacts. That file is the phone build: it includes `lib/arm64-v8a/libxul.so`. The first run takes a long time because it downloads the SDK and GeckoView.
 
-Extensions already work in this tree. uBlock Origin installs from addons.mozilla.org. Bundling it, a video shelf, and saving non-DRM files are the next patches.
+Extensions already work in this tree. uBlock Origin installs from addons.mozilla.org. Bundling it, a video shelf, and saving non-DRM files are still later patches.
 
 ## Bumping Firefox
 
