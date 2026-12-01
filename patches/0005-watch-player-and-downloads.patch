@@ -1,0 +1,1286 @@
+diff --git a/mobile/android/fenix/app/build.gradle b/mobile/android/fenix/app/build.gradle
+index 09fbed05..27fdad81 100644
+--- a/mobile/android/fenix/app/build.gradle
++++ b/mobile/android/fenix/app/build.gradle
+@@ -587,6 +587,11 @@ dependencies {
+ 
+     implementation libs.accompanist.drawablepainter
+     implementation libs.adjust
++    implementation "androidx.media3:media3-exoplayer:1.5.1"
++    implementation "androidx.media3:media3-exoplayer-hls:1.5.1"
++    implementation "androidx.media3:media3-exoplayer-dash:1.5.1"
++    implementation "androidx.media3:media3-ui:1.5.1"
++
+     implementation libs.androidx.activity
+     implementation libs.androidx.annotation
+     implementation libs.androidx.appcompat
+diff --git a/mobile/android/fenix/app/src/main/assets/extensions/videofen_streams/background.js b/mobile/android/fenix/app/src/main/assets/extensions/videofen_streams/background.js
+new file mode 100644
+index 00000000..2d1f89fc
+--- /dev/null
++++ b/mobile/android/fenix/app/src/main/assets/extensions/videofen_streams/background.js
+@@ -0,0 +1,60 @@
++function report(payload) {
++  try {
++    browser.runtime.sendNativeMessage("videofen", payload);
++  } catch (error) {
++    // The native side is optional until the browser has registered the delegate.
++  }
++}
++
++function header(headers, name) {
++  if (!headers) {
++    return "";
++  }
++  const wanted = name.toLowerCase();
++  for (const item of headers) {
++    if (item.name && item.name.toLowerCase() === wanted) {
++      return item.value || "";
++    }
++  }
++  return "";
++}
++
++function looksLikeMedia(url, contentType) {
++  const path = (url || "").toLowerCase().split("?")[0];
++  const type = (contentType || "").toLowerCase();
++  if (type.startsWith("video/") || type.startsWith("audio/")) {
++    return true;
++  }
++  if (type.includes("mpegurl") || type.includes("dash+xml")) {
++    return true;
++  }
++  return /\.(m3u8|mpd|mp4|webm|mkv|m4v|mov)(\b|$)/.test(path);
++}
++
++browser.webRequest.onHeadersReceived.addListener(
++  (details) => {
++    if (details.tabId < 0) {
++      return;
++    }
++    const type = header(details.responseHeaders, "content-type");
++    if (!looksLikeMedia(details.url, type)) {
++      return;
++    }
++    report({
++      kind: "stream",
++      url: details.url,
++      pageUrl: details.documentUrl || details.originUrl || "",
++      contentType: type,
++      title: "",
++    });
++  },
++  { urls: ["<all_urls>"] },
++  ["responseHeaders"],
++);
++
++browser.runtime.onMessage.addListener((message) => {
++  if (!message || !message.kind) {
++    return;
++  }
++  report(message);
++});
+diff --git a/mobile/android/fenix/app/src/main/assets/extensions/videofen_streams/content.js b/mobile/android/fenix/app/src/main/assets/extensions/videofen_streams/content.js
+new file mode 100644
+index 00000000..0f3e0a67
+--- /dev/null
++++ b/mobile/android/fenix/app/src/main/assets/extensions/videofen_streams/content.js
+@@ -0,0 +1,29 @@
++function report(kind, url) {
++  browser.runtime.sendMessage({
++    kind: kind,
++    url: url || "",
++    pageUrl: location.href,
++    contentType: "",
++    title: document.title || "",
++  });
++}
++
++function scan() {
++  const videos = document.querySelectorAll("video, audio");
++  videos.forEach((media) => {
++    const src = media.currentSrc || media.src || "";
++    if (!src) {
++      return;
++    }
++    if (src.startsWith("blob:")) {
++      report("hidden", "");
++      return;
++    }
++    report("stream", src);
++  });
++}
++
++scan();
++const observer = new MutationObserver(scan);
++observer.observe(document.documentElement, { childList: true, subtree: true });
++document.addEventListener("play", scan, true);
+diff --git a/mobile/android/fenix/app/src/main/assets/extensions/videofen_streams/manifest.json b/mobile/android/fenix/app/src/main/assets/extensions/videofen_streams/manifest.json
+new file mode 100644
+index 00000000..91d86d97
+--- /dev/null
++++ b/mobile/android/fenix/app/src/main/assets/extensions/videofen_streams/manifest.json
+@@ -0,0 +1,24 @@
++{
++  "manifest_version": 2,
++  "name": "Video Fenix Streams",
++  "version": "1.0.0",
++  "description": "Reports playable video and audio addresses to Video Fenix.",
++  "permissions": ["webRequest", "<all_urls>"],
++  "background": {
++    "scripts": ["background.js"]
++  },
++  "content_scripts": [
++    {
++      "matches": ["*://*/*", "file://*/*"],
++      "js": ["content.js"],
++      "all_frames": false,
++      "run_at": "document_idle"
++    }
++  ],
++  "browser_specific_settings": {
++    "gecko": {
++      "id": "videofen-streams@video.fenix",
++      "strict_min_version": "120.0"
++    }
++  }
++}
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/HomeActivity.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/HomeActivity.kt
+index f18cbc66..aad29615 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/HomeActivity.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/HomeActivity.kt
+@@ -589,6 +589,7 @@ open class HomeActivity : LocaleAwareAppCompatActivity(), NavHostActivity, Crash
+         }
+ 
+         setContentView(binding.root)
++        org.mozilla.fenix.videofen.WatchLayer.attach(this)
+         ProfilerMarkers.addListenerForOnGlobalLayout(components.core.engine, this, binding.root)
+ 
+         privateNotificationObserver =
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/tabs/DefaultTabRepository.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/tabs/DefaultTabRepository.kt
+index b822fca7..82e41791 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/tabs/DefaultTabRepository.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/tabs/DefaultTabRepository.kt
+@@ -61,7 +61,8 @@ private fun TabSessionState.toTab(): Tab =
+         url = content.url,
+         title = toDisplayTitle(),
+         private = content.private,
+-        inactive = !isActive(maxActiveTime = maxActiveTime),
++        inactive = !isActive(maxActiveTime = maxActiveTime) &&
++            !org.mozilla.fenix.videofen.WatchShelf.holds(id),
+         icon = content.icon,
+         isMediaActive = mediaSessionState?.playbackState == MediaSession.PlaybackState.PLAYING || listenToPageActive,
+         lastAccess = lastAccess,
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/WordmarkAndLogo.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/WordmarkAndLogo.kt
+index 80e2ae8d..56795f71 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/WordmarkAndLogo.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/WordmarkAndLogo.kt
+@@ -4,25 +4,28 @@
+ 
+ package org.mozilla.fenix.home.ui
+ 
+-import androidx.compose.foundation.Image
++import androidx.compose.foundation.Canvas
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Row
+-import androidx.compose.foundation.layout.height
+ import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
+ import androidx.compose.ui.graphics.Color
+-import androidx.compose.ui.graphics.ColorFilter
+-import androidx.compose.ui.res.dimensionResource
+-import androidx.compose.ui.res.painterResource
+-import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.graphics.Path
+ import androidx.compose.ui.semantics.SemanticsPropertyKey
+ import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+ import androidx.compose.ui.semantics.semantics
+ import androidx.compose.ui.semantics.testTag
+ import androidx.compose.ui.semantics.testTagsAsResourceId
++import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.unit.dp
+-import org.mozilla.fenix.R
++import androidx.compose.ui.unit.sp
+ import org.mozilla.fenix.home.ui.HomepageTestTag.HOMEPAGE_WORDMARK_LOGO
+ import org.mozilla.fenix.home.ui.HomepageTestTag.HOMEPAGE_WORDMARK_TEXT
+ 
+@@ -30,13 +33,13 @@ import org.mozilla.fenix.home.ui.HomepageTestTag.HOMEPAGE_WORDMARK_TEXT
+ internal val ResourceId = SemanticsPropertyKey<Int>("ResourceId")
+ internal var SemanticsPropertyReceiver.resourceId by ResourceId
+ 
+-private val LOGO_HEIGHT = 40.dp
+-private val LOGO_PADDING = 10.dp
++private val Ink = Color(0xFF14161C)
++private val Ivory = Color(0xFFF4F1EA)
+ 
+ /**
+- * The Firefox logo followed by the Firefox wordmark.
++ * The Video Fenix mark: an ivory play glyph on the launcher color, then the name.
+  *
+- * @param wordmarkTextColor Tint applied to the wordmark text, or null to leave it untinted.
++ * @param wordmarkTextColor Tint applied to the name, or null for the ink default.
+  * @param modifier [Modifier] to be applied to the layout.
+  */
+ @Composable
+@@ -55,31 +58,41 @@ internal fun WordmarkAndLogo(
+ 
+ @Composable
+ internal fun Logo() {
+-    Image(
+-        modifier =
+-            Modifier.height(LOGO_HEIGHT)
+-                .semantics {
+-                    testTagsAsResourceId = true
+-                    testTag = HOMEPAGE_WORDMARK_LOGO
+-                    resourceId = R.attr.fenixWordmarkLogo
+-                }
+-                .padding(end = LOGO_PADDING),
+-        painter = painterResource(getAttr(R.attr.fenixWordmarkLogo)),
+-        contentDescription = null,
+-    )
++    Box(
++        modifier = Modifier
++            .padding(end = 10.dp)
++            .size(36.dp)
++            .clip(RoundedCornerShape(10.dp))
++            .background(Ink)
++            .semantics {
++                testTagsAsResourceId = true
++                testTag = HOMEPAGE_WORDMARK_LOGO
++            },
++        contentAlignment = Alignment.Center,
++    ) {
++        Canvas(Modifier.size(14.dp)) {
++            val path = Path().apply {
++                moveTo(0f, 0f)
++                lineTo(size.width, size.height / 2f)
++                lineTo(0f, size.height)
++                close()
++            }
++            drawPath(path, Ivory)
++        }
++    }
+ }
+ 
+ @Composable
+ internal fun Wordmark(color: Color?) {
+-    Image(
+-        modifier =
+-            Modifier.semantics {
+-                    testTagsAsResourceId = true
+-                    testTag = HOMEPAGE_WORDMARK_TEXT
+-                }
+-                .height(dimensionResource(R.dimen.wordmark_text_height)),
+-        painter = painterResource(getAttr(R.attr.fenixWordmarkText)),
+-        colorFilter = color?.let { ColorFilter.tint(it) },
+-        contentDescription = stringResource(R.string.app_name),
++    Text(
++        text = "Video Fenix",
++        color = color ?: Ink,
++        fontSize = 22.sp,
++        fontWeight = FontWeight.SemiBold,
++        letterSpacing = (-0.4).sp,
++        modifier = Modifier.semantics {
++            testTagsAsResourceId = true
++            testTag = HOMEPAGE_WORDMARK_TEXT
++        },
+     )
+ }
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/settings/SettingsFragment.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/settings/SettingsFragment.kt
+index 27584e30..91264fd9 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/settings/SettingsFragment.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/settings/SettingsFragment.kt
+@@ -32,6 +32,7 @@ import androidx.navigation.fragment.navArgs
+ import androidx.preference.Preference
+ import androidx.preference.PreferenceCategory
+ import androidx.preference.PreferenceFragmentCompat
++import androidx.preference.SwitchPreferenceCompat
+ import androidx.recyclerview.widget.RecyclerView
+ import com.google.android.material.dialog.MaterialAlertDialogBuilder
+ import java.lang.ref.WeakReference
+@@ -285,6 +286,13 @@ class SettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFragment
+             settings = requireComponents.settings,
+         )
+ 
++        bindVideoFenSwitch(R.string.pref_key_videofen_watch_player) {
++            requireComponents.settings.videoFenWatchPlayerEnabled
++        }
++        bindVideoFenSwitch(R.string.pref_key_videofen_downloads) {
++            requireComponents.settings.videoFenDownloadsEnabled
++        }
++
+         requireView()
+             .findViewById<RecyclerView>(R.id.recycler_view)
+             ?.hideInitialScrollBar(viewLifecycleOwner.lifecycleScope)
+@@ -318,6 +326,18 @@ class SettingsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFragment
+         accountUiView.cancel()
+     }
+ 
++    private fun bindVideoFenSwitch(keyId: Int, current: () -> Boolean) {
++        findPreference<SwitchPreferenceCompat>(getPreferenceKey(keyId))?.apply {
++            isChecked = current()
++            onPreferenceChangeListener =
++                Preference.OnPreferenceChangeListener { preference, newValue ->
++                    val saved = SharedPreferenceUpdater().onPreferenceChange(preference, newValue)
++                    org.mozilla.fenix.videofen.WatchFlags.bump()
++                    saved
++                }
++        }
++    }
++
+     private fun update(
+         shouldUpdateAccountUIState: Boolean,
+         settings: Settings,
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt
+index 5630e496..38131e09 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt
+@@ -3573,4 +3573,18 @@ class Settings(
+                 powerSavingModeAutoPreference = false
+             }
+         }
++
++    /** Experimental Watch player. On until the switch in settings is turned off. */
++    var videoFenWatchPlayerEnabled by
++        booleanPreference(
++            key = appContext.getPreferenceKey(R.string.pref_key_videofen_watch_player),
++            default = true,
++        )
++
++    /** Experimental video downloads. On until the switch in settings is turned off. */
++    var videoFenDownloadsEnabled by
++        booleanPreference(
++            key = appContext.getPreferenceKey(R.string.pref_key_videofen_downloads),
++            default = true,
++        )
+ }
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/StreamCatalog.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/StreamCatalog.kt
+new file mode 100644
+index 00000000..a437700c
+--- /dev/null
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/StreamCatalog.kt
+@@ -0,0 +1,86 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++package org.mozilla.fenix.videofen
++
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.asStateFlow
++
++/**
++ * Playable addresses a page actually exposed. Segment URLs are dropped so a
++ * stream does not turn into a list of two-second files.
++ */
++object StreamCatalog {
++    data class Stream(
++        val url: String,
++        val contentType: String,
++        val title: String,
++    )
++
++    data class Page(
++        val pageUrl: String,
++        val title: String,
++        val streams: List<Stream>,
++        val hidesFile: Boolean,
++    )
++
++    private val pagesInternal = MutableStateFlow<List<Page>>(emptyList())
++    val pages: StateFlow<List<Page>> = pagesInternal.asStateFlow()
++
++    fun clear() {
++        pagesInternal.value = emptyList()
++    }
++
++    fun report(
++        kind: String,
++        url: String,
++        pageUrl: String,
++        contentType: String,
++        title: String,
++    ) {
++        val page = pageUrl.ifBlank { return }
++        if (kind == "hidden") {
++            update(page, title) { current -> current.copy(hidesFile = true, title = title.ifBlank { current.title }) }
++            return
++        }
++        if (url.isBlank() || url.startsWith("blob:") || isSegment(url)) {
++            return
++        }
++        update(page, title) { current ->
++            val next = current.streams.filterNot { it.url == url } +
++                Stream(url = url, contentType = contentType, title = title)
++            current.copy(
++                title = title.ifBlank { current.title },
++                streams = next.takeLast(MAX_STREAMS_PER_PAGE),
++            )
++        }
++    }
++
++    private fun update(pageUrl: String, title: String, transform: (Page) -> Page) {
++        val current = pagesInternal.value.toMutableList()
++        val index = current.indexOfFirst { it.pageUrl == pageUrl }
++        if (index == -1) {
++            current.add(0, transform(Page(pageUrl, title, emptyList(), hidesFile = false)))
++        } else {
++            current[index] = transform(current[index])
++            val page = current.removeAt(index)
++            current.add(0, page)
++        }
++        pagesInternal.value = current.take(MAX_PAGES)
++    }
++
++    private fun isSegment(url: String): Boolean {
++        val value = url.lowercase()
++        return value.contains("range=") ||
++            value.contains(".m4s") ||
++            value.contains("/seg-") ||
++            value.contains("segment-") ||
++            value.endsWith(".ts") ||
++            value.contains(".ts?")
++    }
++
++    private const val MAX_PAGES = 12
++    private const val MAX_STREAMS_PER_PAGE = 6
++}
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/StreamGrabber.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/StreamGrabber.kt
+new file mode 100644
+index 00000000..3355c2b4
+--- /dev/null
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/StreamGrabber.kt
+@@ -0,0 +1,85 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++package org.mozilla.fenix.videofen
++
++import android.content.Context
++import android.os.Handler
++import android.os.HandlerThread
++import android.os.Looper
++import android.os.StrictMode
++import android.util.Log
++import org.json.JSONObject
++import org.mozilla.geckoview.GeckoResult
++import org.mozilla.geckoview.GeckoRuntime
++import org.mozilla.geckoview.WebExtension
++
++/**
++ * Installs the built-in extension that reports video and audio addresses.
++ * Pages that only offer a blob, which is how YouTube plays, are reported as
++ * hidden: there is no file to take over.
++ */
++object StreamGrabber {
++    private const val LOG_TAG = "VideoFenix"
++    private const val EXTENSION_ID = "videofen-streams@video.fenix"
++    private const val EXTENSION_URI = "resource://android/assets/extensions/videofen_streams/"
++    private const val NATIVE_APP = "videofen"
++
++    fun install(context: Context, runtime: GeckoRuntime) {
++        val thread = HandlerThread("videofen-streams").apply { start() }
++        Handler(thread.looper).post {
++            val policy = StrictMode.allowThreadDiskReads()
++            try {
++                runtime.webExtensionController
++                    .ensureBuiltIn(EXTENSION_URI, EXTENSION_ID)
++                    .accept(
++                        { extension: WebExtension? ->
++                            val app = context.applicationContext
++                            Handler(Looper.getMainLooper()).post {
++                                if (extension == null) {
++                                    Log.e(LOG_TAG, "stream grabber installed with no extension")
++                                } else {
++                                    extension.setMessageDelegate(Delegate(app), NATIVE_APP)
++                                    Log.i(LOG_TAG, "stream grabber ready")
++                                }
++                            }
++                            thread.quitSafely()
++                        },
++                        { error: Throwable? ->
++                            Log.e(LOG_TAG, "stream grabber failed", error)
++                            thread.quitSafely()
++                        },
++                    )
++            } catch (error: Throwable) {
++                Log.e(LOG_TAG, "stream grabber failed", error)
++                thread.quitSafely()
++            } finally {
++                StrictMode.setThreadPolicy(policy)
++            }
++        }
++    }
++
++    private class Delegate(private val appContext: Context) : WebExtension.MessageDelegate {
++        override fun onMessage(
++            nativeApp: String,
++            message: Any,
++            sender: WebExtension.MessageSender,
++        ): GeckoResult<Any>? {
++            val json = when (message) {
++                is JSONObject -> message
++                is String -> runCatching { JSONObject(message) }.getOrNull()
++                else -> null
++            } ?: return null
++            StreamCatalog.report(
++                kind = json.optString("kind"),
++                url = json.optString("url"),
++                pageUrl = json.optString("pageUrl"),
++                contentType = json.optString("contentType"),
++                title = json.optString("title"),
++            )
++            WatchLayer.pinOpenTabs(appContext)
++            return null
++        }
++    }
++}
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/VideoDownloads.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/VideoDownloads.kt
+new file mode 100644
+index 00000000..7fc00309
+--- /dev/null
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/VideoDownloads.kt
+@@ -0,0 +1,184 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++package org.mozilla.fenix.videofen
++
++import android.app.DownloadManager
++import android.content.Context
++import android.net.Uri
++import android.os.Environment
++import java.io.File
++import java.net.HttpURLConnection
++import java.net.URL
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.SupervisorJob
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.asStateFlow
++import kotlinx.coroutines.launch
++
++/**
++ * Saves a stream the page exposed. A single file goes through Android's
++ * download manager. An unencrypted HLS playlist is fetched and written as
++ * one file. Encrypted playlists are refused.
++ */
++object VideoDownloads {
++    data class Job(
++        val name: String,
++        val detail: String,
++    )
++
++    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
++    private val jobsInternal = MutableStateFlow<List<Job>>(emptyList())
++    val jobs: StateFlow<List<Job>> = jobsInternal.asStateFlow()
++
++    fun enqueue(context: Context, url: String, title: String) {
++        val name = fileName(title, url)
++        push(Job(name, "Starting"))
++        if (url.substringBefore('?').lowercase().endsWith(".m3u8")) {
++            scope.launch {
++                runCatching { saveHls(context.applicationContext, url, name) }
++                    .onSuccess { file -> replace(name, "Saved to ${file.name}") }
++                    .onFailure { error -> replace(name, error.message ?: "Could not save") }
++            }
++        } else {
++            runCatching { enqueueFile(context.applicationContext, url, name) }
++                .onSuccess { replace(name, "In the system downloads") }
++                .onFailure { error -> replace(name, error.message ?: "Could not save") }
++        }
++    }
++
++    private fun enqueueFile(context: Context, url: String, name: String) {
++        val manager = context.getSystemService(DownloadManager::class.java)
++            ?: error("Downloads are not available on this device")
++        val request = DownloadManager.Request(Uri.parse(url))
++            .setTitle(name)
++            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
++            .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "VideoFenix/$name")
++        manager.enqueue(request)
++    }
++
++    private fun saveHls(context: Context, playlistUrl: String, name: String): File {
++        val mediaUrl = mediaPlaylist(playlistUrl)
++        val playlist = httpText(mediaUrl)
++        if (playlist.contains("#EXT-X-KEY")) {
++            error("This stream is encrypted")
++        }
++        val segments = segmentUrls(mediaUrl, playlist)
++        if (segments.isEmpty()) {
++            error("No pieces in this playlist")
++        }
++        val extension = if (segments.any { it.substringBefore('?').endsWith(".ts") }) "ts" else "mp4"
++        val directory = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
++        val file = File(directory, fileName(name.substringBeforeLast('.'), mediaUrl).substringBeforeLast('.') + ".$extension")
++        file.outputStream().use { output ->
++            segments.forEachIndexed { index, segment ->
++                replace(name, "Saving ${index + 1} of ${segments.size}")
++                httpBytes(segment, output)
++            }
++        }
++        return file
++    }
++
++    private fun mediaPlaylist(url: String): String {
++        val text = httpText(url)
++        if (!text.contains("#EXT-X-STREAM-INF")) {
++            return url
++        }
++        var pendingBandwidth = -1L
++        var bestBandwidth = -1L
++        var best = ""
++        text.lineSequence().forEach { raw ->
++            val line = raw.trim()
++            if (line.startsWith("#EXT-X-STREAM-INF")) {
++                pendingBandwidth = BANDWIDTH.find(line)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
++            } else if (pendingBandwidth >= 0 && line.isNotEmpty() && !line.startsWith("#")) {
++                if (pendingBandwidth >= bestBandwidth) {
++                    bestBandwidth = pendingBandwidth
++                    best = line
++                }
++                pendingBandwidth = -1L
++            }
++        }
++        if (best.isEmpty()) {
++            error("Could not choose a quality")
++        }
++        return URL(URL(url), best).toString()
++    }
++
++    private fun segmentUrls(playlistUrl: String, playlist: String): List<String> {
++        val urls = mutableListOf<String>()
++        MAP_URI.findAll(playlist).forEach { match ->
++            urls.add(URL(URL(playlistUrl), match.groupValues[1]).toString())
++        }
++        playlist.lineSequence().forEach { raw ->
++            val line = raw.trim()
++            if (line.isNotEmpty() && !line.startsWith("#")) {
++                urls.add(URL(URL(playlistUrl), line).toString())
++            }
++        }
++        return urls.take(MAX_SEGMENTS)
++    }
++
++    private fun httpText(url: String): String {
++        val connection = open(url)
++        try {
++            return connection.inputStream.bufferedReader().use { it.readText() }
++        } finally {
++            connection.disconnect()
++        }
++    }
++
++    private fun httpBytes(url: String, output: java.io.OutputStream) {
++        val connection = open(url)
++        try {
++            connection.inputStream.use { input -> input.copyTo(output) }
++        } finally {
++            connection.disconnect()
++        }
++    }
++
++    private fun open(url: String): HttpURLConnection {
++        val connection = URL(url).openConnection() as HttpURLConnection
++        connection.instanceFollowRedirects = true
++        connection.connectTimeout = 20_000
++        connection.readTimeout = 30_000
++        connection.setRequestProperty("User-Agent", USER_AGENT)
++        connection.connect()
++        if (connection.responseCode !in 200..299) {
++            error("The server answered ${connection.responseCode}")
++        }
++        return connection
++    }
++
++    private fun fileName(title: String, url: String): String {
++        val fromTitle = title.replace(Regex("[^A-Za-z0-9._ -]"), " ").trim().take(48)
++        val fromUrl = url.substringBefore('?').substringAfterLast('/').take(48)
++        val base = fromTitle.ifBlank { fromUrl.ifBlank { "video" } }
++        val extension = fromUrl.substringAfterLast('.', "mp4").take(4).ifBlank { "mp4" }
++        return if (base.contains('.')) base else "$base.$extension"
++    }
++
++    private fun push(job: Job) {
++        jobsInternal.value = listOf(job) + jobsInternal.value.filterNot { it.name == job.name }.take(12)
++    }
++
++    private fun replace(name: String, detail: String) {
++        val current = jobsInternal.value.toMutableList()
++        val index = current.indexOfFirst { it.name == name }
++        val job = Job(name, detail)
++        if (index == -1) {
++            current.add(0, job)
++        } else {
++            current[index] = job
++        }
++        jobsInternal.value = current
++    }
++
++    private val BANDWIDTH = Regex("BANDWIDTH=(\\d+)")
++    private val MAP_URI = Regex("""#EXT-X-MAP:.*URI="([^"]+)"""")
++    private const val MAX_SEGMENTS = 2000
++    private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 VideoFenix"
++}
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/WatchFlags.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/WatchFlags.kt
+new file mode 100644
+index 00000000..27943b43
+--- /dev/null
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/WatchFlags.kt
+@@ -0,0 +1,19 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++package org.mozilla.fenix.videofen
++
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.asStateFlow
++
++/** Bumped when a Video Fenix switch changes, so the open screen reads it again. */
++object WatchFlags {
++    private val revisionInternal = MutableStateFlow(0)
++    val revision: StateFlow<Int> = revisionInternal.asStateFlow()
++
++    fun bump() {
++        revisionInternal.value = revisionInternal.value + 1
++    }
++}
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/WatchLayer.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/WatchLayer.kt
+new file mode 100644
+index 00000000..290580e0
+--- /dev/null
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/WatchLayer.kt
+@@ -0,0 +1,385 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++package org.mozilla.fenix.videofen
++
++import android.app.Activity
++import android.content.Context
++import android.view.Gravity
++import android.view.View
++import android.view.ViewGroup
++import android.widget.FrameLayout
++import androidx.annotation.OptIn
++import androidx.compose.foundation.background
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.interaction.MutableInteractionSource
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.heightIn
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.navigationBarsPadding
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.items
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.Button
++import androidx.compose.material3.ButtonDefaults
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Slider
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.material3.darkColorScheme
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
++import androidx.compose.runtime.collectAsState
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableFloatStateOf
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.platform.ComposeView
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.platform.ViewCompositionStrategy
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.viewinterop.AndroidView
++import androidx.media3.common.MediaItem
++import androidx.media3.common.PlaybackException
++import androidx.media3.common.Player
++import androidx.media3.common.util.UnstableApi
++import androidx.media3.exoplayer.DefaultLoadControl
++import androidx.media3.exoplayer.ExoPlayer
++import androidx.media3.ui.PlayerView
++import org.mozilla.fenix.ext.components
++
++private val Ink = Color(0xFF14161C)
++private val Ivory = Color(0xFFF4F1EA)
++private val Amber = Color(0xFFE8A54B)
++private val Sheet = Color(0xFF1C1F27)
++private val Muted = Color(0xFFB7B1A6)
++
++private val WatchScheme = darkColorScheme(
++    primary = Amber,
++    onPrimary = Ink,
++    background = Ink,
++    surface = Sheet,
++    onSurface = Ivory,
++)
++
++/**
++ * The Watch chip and sheet. The view stays only as large as the chip until
++ * the sheet opens, so it does not cover the page.
++ */
++object WatchLayer {
++    private const val TAG = "videofen-watch"
++
++    fun attach(activity: Activity) {
++        val root = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
++        if (root.findViewWithTag<View>(TAG) != null) {
++            return
++        }
++        val compose = ComposeView(activity).apply {
++            tag = TAG
++            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
++            layoutParams = chipParams(activity)
++            setContent {
++                MaterialTheme(colorScheme = WatchScheme) {
++                    WatchHost(onExpanded = { expanded ->
++                        layoutParams = if (expanded) {
++                            FrameLayout.LayoutParams(
++                                ViewGroup.LayoutParams.MATCH_PARENT,
++                                ViewGroup.LayoutParams.MATCH_PARENT,
++                            )
++                        } else {
++                            chipParams(activity)
++                        }
++                    })
++                }
++            }
++        }
++        root.addView(compose)
++        compose.bringToFront()
++    }
++
++    fun pinOpenTabs(context: Context) {
++        val app = context.applicationContext
++        android.os.Handler(android.os.Looper.getMainLooper()).post {
++            val pages = StreamCatalog.pages.value.map { it.pageUrl }.toSet()
++            app.components.core.store.state.tabs.forEach { tab ->
++                if (tab.content.url in pages) {
++                    WatchShelf.hold(tab.id)
++                }
++            }
++        }
++    }
++
++    private fun chipParams(activity: Activity): FrameLayout.LayoutParams {
++        val margin = (activity.resources.displayMetrics.density * 96).toInt()
++        return FrameLayout.LayoutParams(
++            ViewGroup.LayoutParams.WRAP_CONTENT,
++            ViewGroup.LayoutParams.WRAP_CONTENT,
++            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
++        ).apply { bottomMargin = margin }
++    }
++}
++
++@Composable
++private fun WatchHost(onExpanded: (Boolean) -> Unit) {
++    val context = LocalContext.current
++    val revision by WatchFlags.revision.collectAsState()
++    val pages by StreamCatalog.pages.collectAsState()
++    val settings = context.components.settings
++    val playerOn = revision >= 0 && settings.videoFenWatchPlayerEnabled
++    val downloadsOn = settings.videoFenDownloadsEnabled
++    var open by remember { mutableStateOf(false) }
++    var playing by remember { mutableStateOf<StreamCatalog.Stream?>(null) }
++
++    androidx.compose.runtime.LaunchedEffect(pages) {
++        WatchLayer.pinOpenTabs(context)
++    }
++
++    val visible = playerOn && pages.any { it.streams.isNotEmpty() || it.hidesFile }
++    androidx.compose.runtime.SideEffect {
++        onExpanded(open && visible)
++    }
++    if (!visible) {
++        return
++    }
++
++    if (!open) {
++        WatchChip(pages = pages, onClick = { open = true })
++        return
++    }
++
++    Box(
++        modifier = Modifier
++            .fillMaxSize()
++            .background(Color.Black.copy(alpha = 0.45f))
++            .clickable { open = false; playing = null },
++        contentAlignment = Alignment.BottomCenter,
++    ) {
++        Column(
++            modifier = Modifier
++                .fillMaxWidth()
++                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
++                .background(Sheet)
++                .navigationBarsPadding()
++                .clickable(
++                    interactionSource = remember { MutableInteractionSource() },
++                    indication = null,
++                ) { }
++                .padding(horizontal = 20.dp, vertical = 18.dp),
++        ) {
++            Row(verticalAlignment = Alignment.CenterVertically) {
++                Text(
++                    text = "Watch",
++                    color = Ivory,
++                    style = MaterialTheme.typography.headlineSmall,
++                    fontWeight = FontWeight.SemiBold,
++                    modifier = Modifier.weight(1f),
++                )
++                TextButton(onClick = { open = false; playing = null }) {
++                    Text("Close", color = Amber)
++                }
++            }
++            Text(
++                text = "Plays a stream the page exposed, with a buffer this player keeps. A player that hides the file stays in the page.",
++                color = Muted,
++                style = MaterialTheme.typography.bodySmall,
++            )
++            Spacer(Modifier.height(12.dp))
++            if (playing != null) {
++                WatchPlayer(
++                    stream = playing!!,
++                    onBack = { playing = null },
++                )
++            } else {
++                WatchList(
++                    pages = pages,
++                    downloadsOn = downloadsOn,
++                    onPlay = { playing = it },
++                    onSave = { stream, title ->
++                        VideoDownloads.enqueue(context, stream.url, title)
++                    },
++                )
++            }
++        }
++    }
++}
++
++@Composable
++private fun WatchChip(pages: List<StreamCatalog.Page>, onClick: () -> Unit) {
++    val count = pages.sumOf { it.streams.size }
++    val label = if (count > 0) {
++        if (count == 1) "1 video" else "$count videos"
++    } else {
++        "In-page player"
++    }
++    Row(
++        modifier = Modifier
++            .clip(RoundedCornerShape(999.dp))
++            .background(Ink)
++            .clickable(onClick = onClick)
++            .padding(horizontal = 16.dp, vertical = 12.dp),
++        verticalAlignment = Alignment.CenterVertically,
++        horizontalArrangement = Arrangement.spacedBy(8.dp),
++    ) {
++        Box(
++            modifier = Modifier
++                .size(8.dp)
++                .clip(RoundedCornerShape(99.dp))
++                .background(Amber),
++        )
++        Text(text = "Watch", color = Ivory, fontWeight = FontWeight.SemiBold)
++        Text(text = label, color = Muted)
++    }
++}
++
++@Composable
++private fun WatchList(
++    pages: List<StreamCatalog.Page>,
++    downloadsOn: Boolean,
++    onPlay: (StreamCatalog.Stream) -> Unit,
++    onSave: (StreamCatalog.Stream, String) -> Unit,
++) {
++    val jobs by VideoDownloads.jobs.collectAsState()
++    LazyColumn(
++        modifier = Modifier.heightIn(max = 420.dp),
++        verticalArrangement = Arrangement.spacedBy(16.dp),
++    ) {
++        items(pages, key = { it.pageUrl }) { page ->
++            Text(text = hostOf(page.pageUrl), color = Amber, fontWeight = FontWeight.Medium)
++            Text(
++                text = page.title.ifBlank { page.pageUrl },
++                color = Ivory,
++                style = MaterialTheme.typography.bodyMedium,
++            )
++            if (page.hidesFile && page.streams.isEmpty()) {
++                Text(
++                    text = "This player does not hand over a file.",
++                    color = Muted,
++                    style = MaterialTheme.typography.bodySmall,
++                )
++            }
++            page.streams.forEach { stream ->
++                val title = stream.title.ifBlank { page.title }.ifBlank { nameOf(stream.url) }
++                Column(modifier = Modifier.padding(top = 8.dp)) {
++                    Text(text = title, color = Ivory)
++                    Text(text = kindOf(stream), color = Muted, style = MaterialTheme.typography.bodySmall)
++                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                        Button(
++                            onClick = { onPlay(stream) },
++                            colors = ButtonDefaults.buttonColors(containerColor = Amber, contentColor = Ink),
++                        ) { Text("Play") }
++                        if (downloadsOn) {
++                            TextButton(onClick = { onSave(stream, title) }) {
++                                Text("Save", color = Ivory)
++                            }
++                        }
++                    }
++                }
++            }
++        }
++        if (downloadsOn && jobs.isNotEmpty()) {
++            item {
++                Text(text = "Downloads", color = Ivory, fontWeight = FontWeight.SemiBold)
++                jobs.forEach { job ->
++                    Text(text = job.name, color = Ivory, style = MaterialTheme.typography.bodyMedium)
++                    Text(text = job.detail, color = Muted, style = MaterialTheme.typography.bodySmall)
++                }
++            }
++        }
++    }
++}
++
++@OptIn(UnstableApi::class)
++@Composable
++private fun WatchPlayer(stream: StreamCatalog.Stream, onBack: () -> Unit) {
++    val context = LocalContext.current
++    var draft by remember { mutableFloatStateOf(120f) }
++    var committed by remember { mutableIntStateOf(120) }
++    var error by remember(stream.url, committed) { mutableStateOf<String?>(null) }
++    val player = remember(stream.url, committed) {
++        val bufferMs = committed * 1000
++        val control = DefaultLoadControl.Builder()
++            .setBufferDurationsMs(
++                10_000.coerceAtMost(bufferMs),
++                bufferMs,
++                1_000,
++                2_500,
++            )
++            .setTargetBufferBytes(256 * 1024 * 1024)
++            .build()
++        ExoPlayer.Builder(context)
++            .setLoadControl(control)
++            .build()
++            .apply {
++                setMediaItem(MediaItem.fromUri(stream.url))
++                addListener(object : Player.Listener {
++                    override fun onPlayerError(playbackError: PlaybackException) {
++                        error = playbackError.errorCodeName
++                    }
++                })
++                prepare()
++                playWhenReady = true
++            }
++    }
++    DisposableEffect(player) {
++        onDispose { player.release() }
++    }
++    Column {
++        TextButton(onClick = onBack) { Text("Back", color = Amber) }
++        AndroidView(
++            factory = { viewContext ->
++                PlayerView(viewContext).apply { this.player = player }
++            },
++            update = { it.player = player },
++            modifier = Modifier
++                .fillMaxWidth()
++                .height(220.dp)
++                .clip(RoundedCornerShape(16.dp)),
++        )
++        Spacer(Modifier.height(8.dp))
++        Text(
++            text = "Keep ${committed / 60} min ${committed % 60} sec ahead",
++            color = Ivory,
++        )
++        Slider(
++            value = draft,
++            onValueChange = { draft = it },
++            onValueChangeFinished = { committed = draft.toInt() },
++            valueRange = 30f..600f,
++        )
++        if (error != null) {
++            Text(text = error!!, color = Amber, style = MaterialTheme.typography.bodySmall)
++        }
++    }
++}
++
++private fun hostOf(url: String): String =
++    runCatching { java.net.URI(url).host }.getOrNull()?.removePrefix("www.") ?: url
++
++private fun nameOf(url: String): String =
++    url.substringBefore('?').substringAfterLast('/').ifBlank { "Stream" }
++
++private fun kindOf(stream: StreamCatalog.Stream): String {
++    val url = stream.url.lowercase()
++    return when {
++        url.contains(".m3u8") -> "HLS stream"
++        url.contains(".mpd") -> "DASH stream"
++        stream.contentType.startsWith("audio") || url.endsWith(".mp3") -> "Audio file"
++        else -> "Video file"
++    }
++}
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/WatchShelf.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/WatchShelf.kt
+new file mode 100644
+index 00000000..71ce415b
+--- /dev/null
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/WatchShelf.kt
+@@ -0,0 +1,27 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++package org.mozilla.fenix.videofen
++
++/**
++ * Tabs that have handed us a video stay in the normal tab list instead of
++ * sliding into the inactive group.
++ */
++object WatchShelf {
++    private val ids = LinkedHashSet<String>()
++
++    fun hold(id: String) {
++        synchronized(ids) {
++            ids.add(id)
++            while (ids.size > MAX_HELD) {
++                val oldest = ids.iterator().next()
++                ids.remove(oldest)
++            }
++        }
++    }
++
++    fun holds(id: String): Boolean = synchronized(ids) { ids.contains(id) }
++
++    private const val MAX_HELD = 30
++}
+diff --git a/mobile/android/fenix/app/src/main/res/values/strings.xml b/mobile/android/fenix/app/src/main/res/values/strings.xml
+index 7f39053f..b53c115b 100644
+--- a/mobile/android/fenix/app/src/main/res/values/strings.xml
++++ b/mobile/android/fenix/app/src/main/res/values/strings.xml
+@@ -423,7 +423,7 @@
+     <string name="onboarding_preferences_dialog_positive_button">Done</string>
+ 
+     <!-- Terms of service onboarding title card label. 'Firefox' intentionally hardcoded here-->
+-    <string name="onboarding_welcome_to_firefox" tools:ignore="BrandUsage">Welcome to Firefox</string>
++    <string name="onboarding_welcome_to_firefox" tools:ignore="BrandUsage">Welcome to Video Fenix</string>
+ 
+     <!-- Terms of use (ToU) onboarding redesign title. -->
+     <string name="onboarding_redesign_tou_title" tools:ignore="UnusedResources">Launch the ultimate Android browser</string>
+@@ -4234,7 +4234,7 @@
+     experimental and in-development features, and turn those features on and off.
+     The "Labs" portion can be localized, "Firefox" must be treated as a brand and kept
+     in English. -->
+-    <string name="firefox_labs_title" tools:ignore="BrandUsage">Firefox Labs</string>
++    <string name="firefox_labs_title" tools:ignore="BrandUsage">Labs</string>
+     <!-- Banner title text on the Firefox Labs screen. -->
+     <string name="firefox_labs_banner_title_2">Try our experimental features!</string>
+     <!-- Banner description text on the Firefox Labs screen. Provides information on what Firefox Labs does. %s is the name of the app (for example "Firefox Nightly").
+diff --git a/mobile/android/fenix/app/src/main/res/values/videofen_keys.xml b/mobile/android/fenix/app/src/main/res/values/videofen_keys.xml
+new file mode 100644
+index 00000000..c0d5e76e
+--- /dev/null
++++ b/mobile/android/fenix/app/src/main/res/values/videofen_keys.xml
+@@ -0,0 +1,8 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- This Source Code Form is subject to the terms of the Mozilla Public
++   - License, v. 2.0. If a copy of the MPL was not distributed with this
++   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
++<resources>
++    <string name="pref_key_videofen_watch_player" translatable="false">pref_key_videofen_watch_player</string>
++    <string name="pref_key_videofen_downloads" translatable="false">pref_key_videofen_downloads</string>
++</resources>
+diff --git a/mobile/android/fenix/app/src/main/res/values/videofen_strings.xml b/mobile/android/fenix/app/src/main/res/values/videofen_strings.xml
+new file mode 100644
+index 00000000..98560196
+--- /dev/null
++++ b/mobile/android/fenix/app/src/main/res/values/videofen_strings.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- This Source Code Form is subject to the terms of the Mozilla Public
++   - License, v. 2.0. If a copy of the MPL was not distributed with this
++   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
++<resources>
++    <string name="videofen_settings_category">Video Fenix</string>
++    <string name="videofen_watch_player_title">Watch player</string>
++    <string name="videofen_watch_player_summary">Experimental. When a page exposes a video or audio stream, play it here and set how far ahead to keep.</string>
++    <string name="videofen_downloads_title">Video downloads</string>
++    <string name="videofen_downloads_summary">Experimental. Save that same stream. Encrypted video is skipped.</string>
++</resources>
+diff --git a/mobile/android/fenix/app/src/main/res/xml/preferences.xml b/mobile/android/fenix/app/src/main/res/xml/preferences.xml
+index 78e2c51e..a7f9f40a 100644
+--- a/mobile/android/fenix/app/src/main/res/xml/preferences.xml
++++ b/mobile/android/fenix/app/src/main/res/xml/preferences.xml
+@@ -34,6 +34,23 @@
+         android:title="@string/preferences_sync_debug"
+         app:isPreferenceVisible="false" />
+ 
++    <androidx.preference.PreferenceCategory
++        android:title="@string/videofen_settings_category"
++        android:layout="@layout/preference_category_no_icon_style">
++        <androidx.preference.SwitchPreferenceCompat
++            android:defaultValue="true"
++            android:key="@string/pref_key_videofen_watch_player"
++            android:title="@string/videofen_watch_player_title"
++            android:summary="@string/videofen_watch_player_summary"
++            app:iconSpaceReserved="false" />
++        <androidx.preference.SwitchPreferenceCompat
++            android:defaultValue="true"
++            android:key="@string/pref_key_videofen_downloads"
++            android:title="@string/videofen_downloads_title"
++            android:summary="@string/videofen_downloads_summary"
++            app:iconSpaceReserved="false" />
++    </androidx.preference.PreferenceCategory>
++
+     <androidx.preference.PreferenceCategory
+         android:title="@string/preferences_category_general"
+         android:layout="@layout/preference_category_no_icon_style">
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/gecko/GeckoProvider.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/gecko/GeckoProvider.kt
+index 610a243..32fb725 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/gecko/GeckoProvider.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/gecko/GeckoProvider.kt
+@@ -23,6 +23,7 @@ import org.mozilla.fenix.components.appstate.AppAction
+ import org.mozilla.fenix.ext.components
+ import org.mozilla.fenix.nimbus.FxNimbus
+ import org.mozilla.fenix.video.WatchMode
++import org.mozilla.fenix.videofen.StreamGrabber
+ import org.mozilla.geckoview.GeckoRuntime
+ import org.mozilla.geckoview.GeckoRuntimeSettings
+ 
+@@ -73,6 +74,7 @@ object GeckoProvider {
+ 
+         val geckoRuntime = GeckoRuntime.create(context, runtimeSettings)
+         WatchMode.apply()
++        StreamGrabber.install(context, geckoRuntime)
+ 
+         geckoRuntime.autocompleteStorageDelegate =
+             GeckoAutocompleteStorageDelegate(
