@@ -1,0 +1,252 @@
+diff --git a/mobile/android/fenix/app/build.gradle b/mobile/android/fenix/app/build.gradle
+index 09fbed05..12993540 100644
+--- a/mobile/android/fenix/app/build.gradle
++++ b/mobile/android/fenix/app/build.gradle
+@@ -47,7 +47,7 @@ android {
+             arg("room.schemaLocation", "$projectDir/schemas".toString())
+         }
+ 
+-        applicationId "org.mozilla"
++        applicationId "org.arunprasad.videofen"
+         minSdk config.minSdkVersion
+         targetSdk config.targetSdkVersion
+         versionCode 1
+@@ -67,7 +67,7 @@ android {
+         // This should be the base URL used to call the AMO API.
+         buildConfigField "String", "AMO_SERVER_URL", "\"https://services.addons.mozilla.org\""
+ 
+-        def deepLinkSchemeValue = "fenix-dev"
++        def deepLinkSchemeValue = "videofen-dev"
+         buildConfigField "String", "DEEP_LINK_SCHEME", "\"$deepLinkSchemeValue\""
+ 
+         manifestPlaceholders = [
+@@ -110,14 +110,14 @@ android {
+         debug {
+             shrinkResources = false
+             minifyEnabled = false
+-            applicationIdSuffix ".fenix.debug"
++            applicationIdSuffix ".debug"
+             resValue "bool", "IS_DEBUG", "true"
+             pseudoLocalesEnabled = true
+         }
+         nightly releaseTemplate >> {
+-            applicationIdSuffix ".fenix"
++            applicationIdSuffix ".nightly"
+             buildConfigField "boolean", "USE_RELEASE_VERSIONING", "true"
+-            def deepLinkSchemeValue = "fenix-nightly"
++            def deepLinkSchemeValue = "videofen-nightly"
+             buildConfigField "String", "DEEP_LINK_SCHEME", "\"$deepLinkSchemeValue\""
+             manifestPlaceholders.putAll([
+                     "deepLinkScheme": deepLinkSchemeValue
+@@ -125,35 +125,18 @@ android {
+         }
+         beta releaseTemplate >> {
+             buildConfigField "boolean", "USE_RELEASE_VERSIONING", "true"
+-            applicationIdSuffix ".firefox_beta"
+-            def deepLinkSchemeValue = "fenix-beta"
++            applicationIdSuffix ".beta"
++            def deepLinkSchemeValue = "videofen-beta"
+             buildConfigField "String", "DEEP_LINK_SCHEME", "\"$deepLinkSchemeValue\""
+             manifestPlaceholders.putAll([
+-                    // This release type is meant to replace Firefox (Beta channel) and therefore needs to inherit
+-                    // its sharedUserId for all eternity. See:
+-                    // https://searchfox.org/mozilla-esr68/search?q=moz_android_shared_id&case=false&regexp=false&path=
+-                    // Shipping an app update without sharedUserId can have
+-                    // fatal consequences. For example see:
+-                    //  - https://issuetracker.google.com/issues/36924841
+-                    //  - https://issuetracker.google.com/issues/36905922
+-                    "sharedUserId": "org.mozilla.firefox.sharedID",
+                     "deepLinkScheme": deepLinkSchemeValue,
+             ])
+         }
+         release releaseTemplate >> {
+             buildConfigField "boolean", "USE_RELEASE_VERSIONING", "true"
+-            applicationIdSuffix ".firefox"
+-            def deepLinkSchemeValue = "fenix"
++            def deepLinkSchemeValue = "videofen"
+             buildConfigField "String", "DEEP_LINK_SCHEME", "\"$deepLinkSchemeValue\""
+             manifestPlaceholders.putAll([
+-                    // This release type is meant to replace Firefox (Release channel) and therefore needs to inherit
+-                    // its sharedUserId for all eternity. See:
+-                    // https://searchfox.org/mozilla-esr68/search?q=moz_android_shared_id&case=false&regexp=false&path=
+-                    // Shipping an app update without sharedUserId can have
+-                    // fatal consequences. For example see:
+-                    //  - https://issuetracker.google.com/issues/36924841
+-                    //  - https://issuetracker.google.com/issues/36905922
+-                    "sharedUserId": "org.mozilla.firefox.sharedID",
+                     "deepLinkScheme": deepLinkSchemeValue,
+             ])
+         }
+@@ -161,7 +144,7 @@ android {
+             initWith buildTypes.nightly
+             shrinkResources = false
+             minifyEnabled = false
+-            applicationIdSuffix ".fenix"
++            applicationIdSuffix ".benchmark"
+             signingConfig = signingConfigs.debug
+             debuggable false
+             buildConfigField "boolean", "IS_BENCHMARK_BUILD", "true"
+diff --git a/mobile/android/fenix/app/src/beta/AndroidManifest.xml b/mobile/android/fenix/app/src/beta/AndroidManifest.xml
+index 974157cb..3b699f98 100644
+--- a/mobile/android/fenix/app/src/beta/AndroidManifest.xml
++++ b/mobile/android/fenix/app/src/beta/AndroidManifest.xml
+@@ -3,14 +3,6 @@
+    - License, v. 2.0. If a copy of the MPL was not distributed with this
+    - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+ 
+-<!--
+-  sharedUserId: This release type is meant to replace Firefox (Beta channel) and therefore needs to inherit
+-                its sharedUserId for all eternity. Shipping an app update without sharedUserId can have
+-                fatal consequences. For example see:
+-                - https://issuetracker.google.com/issues/36924841
+-                - https://issuetracker.google.com/issues/36905922
+--->
+-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:sharedUserId="${sharedUserId}"
+-    android:sharedUserMaxSdkVersion="32">
++<!-- Video Fenix is a separate app and must not share a user id with Firefox. -->
++<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ </manifest>
+diff --git a/mobile/android/fenix/app/src/beta/res/values/static_strings.xml b/mobile/android/fenix/app/src/beta/res/values/static_strings.xml
+index 18bddf2c..2cfc8749 100644
+--- a/mobile/android/fenix/app/src/beta/res/values/static_strings.xml
++++ b/mobile/android/fenix/app/src/beta/res/values/static_strings.xml
+@@ -4,5 +4,5 @@
+    - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+ <resources>
+     <!-- Name of the application -->
+-    <string name="app_name" translatable="false">Firefox Beta</string>
++    <string name="app_name" translatable="false">Video Fenix Beta</string>
+ </resources>
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/gecko/GeckoProvider.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/gecko/GeckoProvider.kt
+index 1edcf54e..610a2430 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/gecko/GeckoProvider.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/gecko/GeckoProvider.kt
+@@ -22,6 +22,7 @@ import org.mozilla.fenix.Config
+ import org.mozilla.fenix.components.appstate.AppAction
+ import org.mozilla.fenix.ext.components
+ import org.mozilla.fenix.nimbus.FxNimbus
++import org.mozilla.fenix.video.WatchMode
+ import org.mozilla.geckoview.GeckoRuntime
+ import org.mozilla.geckoview.GeckoRuntimeSettings
+ 
+@@ -71,6 +72,7 @@ object GeckoProvider {
+         }
+ 
+         val geckoRuntime = GeckoRuntime.create(context, runtimeSettings)
++        WatchMode.apply()
+ 
+         geckoRuntime.autocompleteStorageDelegate =
+             GeckoAutocompleteStorageDelegate(
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/video/WatchMode.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/video/WatchMode.kt
+new file mode 100644
+index 00000000..38e80f02
+--- /dev/null
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/video/WatchMode.kt
+@@ -0,0 +1,50 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++package org.mozilla.fenix.video
++
++import android.util.Log
++import org.mozilla.geckoview.GeckoPreferenceController
++import org.mozilla.geckoview.GeckoPreferenceController.PREF_BRANCH_USER
++
++/**
++ * Raises Gecko's media read-ahead so a slow origin can fill a deep buffer
++ * instead of stalling every few seconds.
++ *
++ * Stock Gecko on a cellular network keeps about 32 MB and 30 seconds of
++ * media, then stops reading. The next hiccup drains that window and the
++ * connection has to slow-start again. These user prefs apply on every
++ * network. They affect progressive playback that goes through Gecko's media
++ * cache. Media Source playback (most site players, including YouTube) keeps
++ * its own buffer in page script; that path needs a later change.
++ */
++object WatchMode {
++    private const val LOG_TAG = "WatchMode"
++
++    /** 1 GiB, in kilobytes. Stock cellular default is 32768. */
++    private const val CACHE_SIZE_KB = 1_048_576
++
++    /** Seconds of media to read ahead. Stock cellular default is 30. */
++    private const val READAHEAD_LIMIT_SECONDS = 600
++
++    /** Seconds of buffer below which reading resumes. Stock cellular default is 10. */
++    private const val RESUME_THRESHOLD_SECONDS = 120
++
++    fun apply() {
++        listOf(
++            "media.cache_size" to CACHE_SIZE_KB,
++            "media.cache_size.cellular" to CACHE_SIZE_KB,
++            "media.cache_readahead_limit" to READAHEAD_LIMIT_SECONDS,
++            "media.cache_readahead_limit.cellular" to READAHEAD_LIMIT_SECONDS,
++            "media.cache_resume_threshold" to RESUME_THRESHOLD_SECONDS,
++            "media.cache_resume_threshold.cellular" to RESUME_THRESHOLD_SECONDS,
++        ).forEach { (name, value) ->
++            GeckoPreferenceController.setGeckoPref(name, value, PREF_BRANCH_USER)
++                .accept(
++                    { _: Void? -> Log.i(LOG_TAG, "set $name=$value") },
++                    { error: Throwable -> Log.e(LOG_TAG, "failed to set $name", error) },
++                )
++        }
++    }
++}
+diff --git a/mobile/android/fenix/app/src/main/res/values/static_strings.xml b/mobile/android/fenix/app/src/main/res/values/static_strings.xml
+index 5cd4313e..ebe65876 100644
+--- a/mobile/android/fenix/app/src/main/res/values/static_strings.xml
++++ b/mobile/android/fenix/app/src/main/res/values/static_strings.xml
+@@ -4,7 +4,7 @@
+    - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+ <resources xmlns:tools="http://schemas.android.com/tools">
+     <!-- Name of the application -->
+-    <string name="app_name" translatable="false">Firefox Fenix</string>
++    <string name="app_name" translatable="false">Video Fenix</string>
+     <string name="firefox" translatable="false">Firefox</string>
+ 
+     <!-- Preference for developers -->
+diff --git a/mobile/android/fenix/app/src/nightly/res/values/static_strings.xml b/mobile/android/fenix/app/src/nightly/res/values/static_strings.xml
+index 9e477567..d0b2977e 100644
+--- a/mobile/android/fenix/app/src/nightly/res/values/static_strings.xml
++++ b/mobile/android/fenix/app/src/nightly/res/values/static_strings.xml
+@@ -4,5 +4,5 @@
+    - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+ <resources>
+     <!-- Name of the application -->
+-    <string name="app_name" translatable="false">Firefox Nightly</string>
++    <string name="app_name" translatable="false">Video Fenix Nightly</string>
+ </resources>
+diff --git a/mobile/android/fenix/app/src/release/AndroidManifest.xml b/mobile/android/fenix/app/src/release/AndroidManifest.xml
+index 9bd6cd28..3b699f98 100644
+--- a/mobile/android/fenix/app/src/release/AndroidManifest.xml
++++ b/mobile/android/fenix/app/src/release/AndroidManifest.xml
+@@ -3,14 +3,6 @@
+    - License, v. 2.0. If a copy of the MPL was not distributed with this
+    - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+ 
+-<!--
+-  sharedUserId: This release type is meant to replace Firefox (Release channel) and therefore needs to inherit
+-                its sharedUserId for all eternity. Shipping an app update without sharedUserId can have
+-                fatal consequences. For example see:
+-                - https://issuetracker.google.com/issues/36924841
+-                - https://issuetracker.google.com/issues/36905922
+--->
+-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:sharedUserId="${sharedUserId}"
+-    android:sharedUserMaxSdkVersion="32">
++<!-- Video Fenix is a separate app and must not share a user id with Firefox. -->
++<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ </manifest>
+diff --git a/mobile/android/fenix/app/src/release/res/values/static_strings.xml b/mobile/android/fenix/app/src/release/res/values/static_strings.xml
+index c13e4d45..300e6036 100644
+--- a/mobile/android/fenix/app/src/release/res/values/static_strings.xml
++++ b/mobile/android/fenix/app/src/release/res/values/static_strings.xml
+@@ -4,5 +4,5 @@
+    - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+ <resources>
+     <!-- Name of the application -->
+-    <string name="app_name" translatable="false">Firefox</string>
++    <string name="app_name" translatable="false">Video Fenix</string>
+ </resources>

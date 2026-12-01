@@ -1,0 +1,8 @@
+# shellcheck shell=bash
+# Pinned Firefox for Android (Fenix) source. Video Fenix patches apply to this commit.
+# Tag: FIREFOX_161_0_RELEASE
+# https://github.com/mozilla-firefox/firefox/releases/tag/FIREFOX_161_0_RELEASE
+
+readonly VIDEOFEN_GECKO_VERSION='161.0'
+readonly VIDEOFEN_GECKO_TAG='FIREFOX_161_0_RELEASE'
+readonly VIDEOFEN_GECKO_COMMIT='9c70d5d48c866afc2e581d6b7ff6de98a1371d99'

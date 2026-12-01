@@ -1,0 +1,43 @@
+# Video Fenix
+
+An Android browser for watching and saving video, built on Firefox for Android (Fenix) rather than a new engine.
+
+This repository is the fork layer. It does not contain the Firefox source. `scripts/fetch-upstream.sh` downloads Firefox 161.0, and `scripts/apply.sh` applies the patches in `patches/`. Fenix, Android Components, and GeckoView all live in that tree under `mobile/android/`.
+
+Video Fenix is not affiliated with Mozilla. Firefox and Firefox for Android are trademarks of the Mozilla Foundation. Do not ship this with Mozilla branding.
+
+## What the first patch does
+
+`patches/0001-video-fenix-identity-and-watch-mode.patch`
+
+- Installs beside Firefox. Application id is `org.arunprasad.videofen` (`.debug`, `.nightly`, `.beta` on the other build types). The launcher name is Video Fenix.
+- Drops Firefox's `sharedUserId`, so a release build does not try to share data with Firefox.
+- On startup, raises Gecko's media cache and read-ahead, including the cellular values. Stock Fenix keeps about 32 MB and 30 seconds of media on cellular, then pauses the download. A slow link then stalls and has to ramp up again. Watch mode keeps about 1 GB available to the cache and reads 10 minutes ahead.
+
+That buffer covers progressive video that Gecko's media cache handles. Site players that use Media Source Extensions, including YouTube, keep their own buffer in page script. Those need a separate change.
+
+In-app strings still say Firefox in many places. The launcher name is changed. A branding pass has to land before any public release.
+
+## Get a tree you can build
+
+```bash
+./scripts/fetch-upstream.sh
+./scripts/apply.sh
+```
+
+`external/` is gitignored. Building still needs Mozilla's Android bootstrap (SDK, NDK, Rust) in `external/firefox`:
+
+https://firefox-source-docs.mozilla.org/mobile/android/
+
+After bootstrap, a debug package is:
+
+```bash
+cd external/firefox
+./mach gradle fenix:assembleDebug
+```
+
+Extensions already work in this tree. uBlock Origin installs from addons.mozilla.org. Bundling it, a video shelf, and saving non-DRM files are the next patches.
+
+## Bumping Firefox
+
+Patches are against commit `9c70d5d48c866afc2e581d6b7ff6de98a1371d99` (`FIREFOX_161_0_RELEASE`). To move forward, change `scripts/versions.sh`, re-fetch, and rebase the patch. Do not vendor the Firefox history into this repo.
