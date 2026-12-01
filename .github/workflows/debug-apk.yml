@@ -1,15 +1,33 @@
 name: Debug APK
 
+# Only the phone build. Docs, license, and review files must not start
+# this job: it runs for hours, and a path filter on a required check
+# leaves pulls that never trigger it unable to merge. Require CI's
+# `checks` job instead. `workflow_dispatch` still builds on demand.
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "**/*.md"
+    paths:
+      - "patches/**"
+      - "scripts/apply.sh"
+      - "scripts/build-debug.sh"
+      - "scripts/fetch-upstream.sh"
+      - "scripts/versions.sh"
+      - ".github/workflows/debug-apk.yml"
   pull_request:
     branches: [main]
-    paths-ignore:
-      - "**/*.md"
+    paths:
+      - "patches/**"
+      - "scripts/apply.sh"
+      - "scripts/build-debug.sh"
+      - "scripts/fetch-upstream.sh"
+      - "scripts/versions.sh"
+      - ".github/workflows/debug-apk.yml"
   workflow_dispatch:
+
+# The job grants contents: write so a merge to main can publish a Release.
+# A workflow-level contents: read would block that, because a job cannot
+# exceed the workflow permission.
 
 concurrency:
   group: debug-apk-${{ github.ref }}

@@ -1,0 +1,11 @@
+# Default owner. The last matching pattern wins.
+# https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+
+* @arun-prasad-t
+
+/.github/     @arun-prasad-t
+/.cursor/     @arun-prasad-t
+/patches/     @arun-prasad-t
+/scripts/     @arun-prasad-t
+/LICENSE      @arun-prasad-t
+/SECURITY.md  @arun-prasad-t
