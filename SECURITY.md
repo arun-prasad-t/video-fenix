@@ -13,7 +13,7 @@ There are no tagged releases yet.
 
 Do not open a public issue for a security problem.
 
-Use GitHub private vulnerability reporting:
+Use GitHub private vulnerability reporting. If that page asks the maintainer to turn the feature on, it is under Settings → Code security → Private vulnerability reporting.
 
 1. Open https://github.com/arun-prasad-t/video-fenix/security/advisories/new
 2. Describe the issue, the impact, and how to reproduce it

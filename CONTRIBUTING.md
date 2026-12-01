@@ -17,6 +17,30 @@ A pull request from someone other than the code owner requests a review from `@a
 
 The phone build (`.github/workflows/debug-apk.yml`) runs when a pull request changes `patches/`, the build scripts, or that workflow. Other pulls do not start it. Run it from the Actions tab when you still want an APK.
 
+## GitHub settings
+
+These live in the repository settings. The files in this repo cannot turn them on.
+
+Under **Settings → General → Pull Requests**:
+
+- Allow auto-merge
+- Automatically delete head branches
+- Always suggest updating pull request branches
+
+Under **Settings → Code security and analysis**:
+
+- Private vulnerability reporting, so the link in `SECURITY.md` opens a private report
+- Dependabot alerts
+
+Under **Settings → Rules → Rulesets**, add a ruleset for the default branch:
+
+- Require a pull request before merging
+- Required approvals: **0**. Do not require a review from code owners. With one maintainer, GitHub will not accept the author's own approval, and that rule blocks every maintainer pull request.
+- Require the status check named `checks`. Do not require `apk`. That job is path-filtered and takes a long time, so a docs-only pull request would wait forever.
+- Require conversation resolution
+- Block force pushes and deletion of `main`
+- Let repository admins bypass on pull requests only, so a stuck check can still be merged and a direct push to `main` cannot
+
 ## Local tree
 
 ```bash
