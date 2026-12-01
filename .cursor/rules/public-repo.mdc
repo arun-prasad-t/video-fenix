@@ -1,0 +1,37 @@
+---
+description: Public-repo safety and review rules for Video Fenix
+alwaysApply: true
+---
+
+# Public repository rules
+
+Video Fenix is a public patch layer on Firefox for Android. It is not a Mozilla product.
+
+## Never commit
+
+- `external/` (the Firefox checkout), `outputs/`, APKs, `.gradle/`, `local.properties`
+- Secrets, tokens, keystores, upload keys, or signing config
+- Firefox git history. Bump `scripts/versions.sh` and rebase `patches/` instead
+
+## Identity
+
+- Application id stays `org.arunprasad.videofen` unless the task is a rename
+- Do not restore `sharedUserId`
+- Do not present the app as official Firefox. Firefox is a Mozilla trademark
+
+## Checks
+
+- Run `./scripts/check.sh` before finishing. It is the CI job `checks`
+- The debug APK workflow runs only when patches, build scripts, or that workflow change. Do not make that job a required status check
+- Do not require a second approving review while there is one maintainer. The author cannot approve their own pull request
+
+## Patches
+
+- Names are `NNNN-slug.patch`, contiguous from `0001`
+- They apply to the commit in `scripts/versions.sh`
+- Say whether a playback change hits Gecko's media cache or Media Source Extensions
+
+## License
+
+- Patches and scripts are MPL-2.0 (`LICENSE`)
+- The downloaded Firefox tree stays under Mozilla's licenses (`NOTICE.md`)

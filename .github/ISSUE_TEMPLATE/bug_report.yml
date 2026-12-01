@@ -1,0 +1,50 @@
+name: Bug report
+description: Playback, tabs, install, or build is broken
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. **Security issues** go through [SECURITY.md](../SECURITY.md), not this form.
+  - type: textarea
+    id: describe
+    attributes:
+      label: What happened?
+      description: Expected behavior and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where
+      options:
+        - Playback (YouTube or another site)
+        - Progressive download / saving
+        - Tabs or tab groups
+        - Install or launcher
+        - Debug APK build
+        - Patch apply
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Build
+      placeholder: workflow run, commit SHA, or Firefox 161
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Paste the relevant log. Redact tokens and account data.
