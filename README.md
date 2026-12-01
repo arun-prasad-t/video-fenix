@@ -41,6 +41,10 @@ A debug package that uses Mozilla's prebuilt GeckoView, instead of compiling the
 
 The APK is copied to `outputs/`. The script pins an artifact-mode mozconfig, limits the build to two jobs, and gives Gradle 2 GB. Expect a long first run: it downloads the Android SDK and GeckoView.
 
+## GitHub build
+
+Pushes to `main` run `.github/workflows/debug-apk.yml` on a free public-repo runner. The job clones Firefox 161, applies the patches, and uploads `fenix-arm64-v8a-debug.apk`. Download it from the workflow run’s Artifacts. That file is the phone build: it includes `lib/arm64-v8a/libxul.so`. The first run takes a long time because it downloads the SDK and GeckoView.
+
 Extensions already work in this tree. uBlock Origin installs from addons.mozilla.org. Bundling it, a video shelf, and saving non-DRM files are the next patches.
 
 ## Bumping Firefox

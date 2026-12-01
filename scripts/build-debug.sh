@@ -12,8 +12,13 @@ if [[ ! -d "$DEST/.git" ]]; then
   exit 1
 fi
 
-export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-25-openjdk}"
-export PATH="$JAVA_HOME/bin:$PATH"
+# Local machines use the system JDK. GitHub Actions sets JAVA_HOME itself.
+if [[ -z "${JAVA_HOME:-}" && -d /usr/lib/jvm/java-25-openjdk ]]; then
+  export JAVA_HOME=/usr/lib/jvm/java-25-openjdk
+fi
+if [[ -n "${JAVA_HOME:-}" ]]; then
+  export PATH="$JAVA_HOME/bin:$PATH"
+fi
 # The cmdline-tools stub downloads a second binary over IPv6 and fails on
 # this network. Use a copy fetched over IPv4.
 if [[ -x "${HOME}/.mozbuild/android-cli/android-cli" ]]; then
