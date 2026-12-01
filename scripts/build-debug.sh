@@ -60,12 +60,39 @@ fi
 mkdir -p "$ROOT/outputs"
 ./mach gradle fenix:assembleDebug
 
-found="$(find "$DEST/obj-"* -path '*/fenix/outputs/apk/debug/*.apk' -print 2>/dev/null || true)"
-if [[ -z "$found" ]]; then
-  found="$(find "$DEST" -path '*fenix/outputs/apk/debug/*.apk' -print)"
+# Gradle writes app/outputs/apk/debug, under the objdir. The old pattern
+# required the directory to be named fenix/outputs, so the copy never ran
+# and the workflow's ARM64 check failed on a build that had succeeded.
+found=()
+while IFS= read -r -d '' apk; do
+  found+=("$apk")
+done < <(find "$DEST" \
+  \( -path '*/fenix/app/outputs/apk/debug/*.apk' -o -path '*/fenix/outputs/apk/debug/*.apk' \) \
+  -type f -print0)
+
+if [[ ${#found[@]} -eq 0 ]]; then
+  echo "no fenix debug apk under $DEST" >&2
+  find "$DEST" -name '*.apk' -print >&2 || true
+  exit 1
 fi
 
-for apk in $found; do
-  cp -f "$apk" "$ROOT/outputs/"
-  echo "apk: $ROOT/outputs/$(basename "$apk")"
+arm64=""
+for apk in "${found[@]}"; do
+  base="$(basename "$apk")"
+  cp -f "$apk" "$ROOT/outputs/$base"
+  echo "apk: $ROOT/outputs/$base"
+  if [[ "$base" == *arm64-v8a*debug*.apk ]]; then
+    arm64="$ROOT/outputs/$base"
+  fi
 done
+
+if [[ -z "$arm64" ]]; then
+  echo "arm64 debug apk was not produced" >&2
+  exit 1
+fi
+
+expected="$ROOT/outputs/fenix-arm64-v8a-debug.apk"
+if [[ "$arm64" != "$expected" ]]; then
+  cp -f "$arm64" "$expected"
+  echo "apk: $expected"
+fi
