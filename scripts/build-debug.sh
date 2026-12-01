@@ -45,6 +45,11 @@ if ! grep -q -- '--enable-bootstrap' mozconfig; then
   printf '\nac_add_options --enable-bootstrap\n' >> mozconfig
 fi
 
+# Default artifact builds target the PC (x86_64). A phone needs ARM64 Gecko.
+if ! grep -q -- '--target=' mozconfig; then
+  printf '\nac_add_options --target=aarch64\n' >> mozconfig
+fi
+
 ./mach build
 
 mkdir -p "$ROOT/outputs"
