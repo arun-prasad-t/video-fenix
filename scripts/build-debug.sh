@@ -34,6 +34,12 @@ if ! grep -q 'MOZ_PARALLEL_BUILD' mozconfig; then
   printf '\nmk_add_options MOZ_PARALLEL_BUILD=%s\n' "$MOZ_PARALLEL_BUILD" >> mozconfig
 fi
 
+# Release tags do not turn toolchain bootstrap on by themselves, so configure
+# stops and asks for an Android SDK path. Enable it explicitly.
+if ! grep -q -- '--enable-bootstrap' mozconfig; then
+  printf '\nac_add_options --enable-bootstrap\n' >> mozconfig
+fi
+
 ./mach build
 
 mkdir -p "$ROOT/outputs"
