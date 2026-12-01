@@ -31,6 +31,31 @@ export MOZ_PARALLEL_BUILD="${MOZ_PARALLEL_BUILD:-2}"
 
 "$ROOT/scripts/apply.sh"
 
+# A merge to main sets these. The debug variant otherwise stays on versionCode 1,
+# and Android then refuses to install the new APK over the previous one.
+if [[ -n "${VIDEOFEN_VERSION_CODE:-}" && -n "${VIDEOFEN_VERSION_NAME:-}" ]]; then
+  if ! [[ "$VIDEOFEN_VERSION_CODE" =~ ^[0-9]+$ ]]; then
+    echo "VIDEOFEN_VERSION_CODE must be an integer" >&2
+    exit 1
+  fi
+  if ! [[ "$VIDEOFEN_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "VIDEOFEN_VERSION_NAME must look like 0.3.12" >&2
+    exit 1
+  fi
+  python3 - "$DEST/mobile/android/fenix/app/build.gradle" "$VIDEOFEN_VERSION_CODE" "$VIDEOFEN_VERSION_NAME" << 'PY'
+import pathlib, sys
+path, code, name = sys.argv[1:]
+file = pathlib.Path(path)
+text = file.read_text()
+old = "        versionCode 1\n        versionName Config.generateDebugVersionName()\n"
+new = f"        versionCode {code}\n        versionName \"{name}\"\n"
+if old not in text:
+    raise SystemExit("version lines not found in fenix app/build.gradle")
+file.write_text(text.replace(old, new, 1))
+print(f"stamped versionName {name} versionCode {code}")
+PY
+fi
+
 cd "$DEST"
 
 if [[ ! -f mozconfig ]]; then

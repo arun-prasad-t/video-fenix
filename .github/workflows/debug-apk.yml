@@ -19,8 +19,23 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 180
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Version
+        id: version
+        run: |
+          # shellcheck disable=SC1091
+          source ./scripts/versions.sh
+          code="$(git rev-list --count HEAD)"
+          name="${VIDEOFEN_VERSION_BASE}.${code}"
+          echo "code=${code}" >> "$GITHUB_OUTPUT"
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+          echo "Video Fenix ${name} (versionCode ${code})"
 
       - name: Free disk space
         run: |
@@ -55,6 +70,8 @@ jobs:
         env:
           GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=512m -Dorg.gradle.workers.max=2
           MOZ_PARALLEL_BUILD: "2"
+          VIDEOFEN_VERSION_CODE: ${{ steps.version.outputs.code }}
+          VIDEOFEN_VERSION_NAME: ${{ steps.version.outputs.name }}
         run: ./scripts/build-debug.sh
 
       - name: Require the ARM64 engine
@@ -69,3 +86,27 @@ jobs:
           path: outputs/fenix-arm64-v8a-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      # Pull requests only keep the artifact above. A merge to main publishes
+      # a Release so the phone build has a stable URL and a rising version.
+      - name: Publish the GitHub release
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.name }}
+        run: |
+          tag="v${VERSION}"
+          apk="outputs/video-fenix-${VERSION}-arm64.apk"
+          cp outputs/fenix-arm64-v8a-debug.apk "$apk"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release delete "$tag" --yes --cleanup-tag
+          fi
+          gh release create "$tag" "$apk" \
+            --title "Video Fenix ${VERSION}" \
+            --latest \
+            --notes "$(printf '%s\n' \
+              "ARM64 phone build of Video Fenix ${VERSION}." \
+              "" \
+              "Install this APK over the previous Video Fenix build. The version code is ${{ steps.version.outputs.code }}, so Android treats it as an update." \
+              "" \
+              "Commit: ${{ github.sha }}")"
