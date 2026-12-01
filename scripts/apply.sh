@@ -4,19 +4,27 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEST="$ROOT/external/firefox"
-PATCH="$ROOT/patches/0001-video-fenix-identity-and-watch-mode.patch"
-MARKER="$DEST/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/video/WatchMode.kt"
-
 if [[ ! -d "$DEST/.git" ]]; then
   echo "missing upstream. Run scripts/fetch-upstream.sh first." >&2
   exit 1
 fi
 
-if [[ -f "$MARKER" ]]; then
-  echo "patches already applied"
-  exit 0
+shopt -s nullglob
+patches=("$ROOT"/patches/*.patch)
+if [[ ${#patches[@]} -eq 0 ]]; then
+  echo "no patches in $ROOT/patches" >&2
+  exit 1
 fi
 
-git -C "$DEST" apply --check "$PATCH"
-git -C "$DEST" apply "$PATCH"
-echo "applied $PATCH"
+for patch in "${patches[@]}"; do
+  name="$(basename "$patch")"
+  if git -C "$DEST" apply --check "$patch" 2>/dev/null; then
+    git -C "$DEST" apply "$patch"
+    echo "applied $name"
+  elif git -C "$DEST" apply --reverse --check "$patch" 2>/dev/null; then
+    echo "already applied $name"
+  else
+    echo "failed to apply $name" >&2
+    exit 1
+  fi
+done

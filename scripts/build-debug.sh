@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Artifact debug build of Video Fenix. Downloads a prebuilt GeckoView
+# instead of compiling the engine. Still needs several gigabytes and a
+# long Gradle run.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DEST="$ROOT/external/firefox"
+
+if [[ ! -d "$DEST/.git" ]]; then
+  echo "missing upstream. Run scripts/fetch-upstream.sh first." >&2
+  exit 1
+fi
+
+export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-25-openjdk}"
+export PATH="$JAVA_HOME/bin:$PATH"
+# This machine has 8 GB of RAM. Keep Gradle and the Mozilla build from
+# taking all of it.
+export GRADLE_OPTS="${GRADLE_OPTS:--Dorg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=512m -Dorg.gradle.workers.max=2}"
+export MOZ_PARALLEL_BUILD="${MOZ_PARALLEL_BUILD:-2}"
+
+"$ROOT/scripts/apply.sh"
+
+cd "$DEST"
+
+if [[ ! -f mozconfig ]]; then
+  ./mach bootstrap \
+    --application-choice mobile_android_artifact_mode \
+    --no-system-changes \
+    --no-agentic-tools
+fi
+
+if ! grep -q 'MOZ_PARALLEL_BUILD' mozconfig; then
+  printf '\nmk_add_options MOZ_PARALLEL_BUILD=%s\n' "$MOZ_PARALLEL_BUILD" >> mozconfig
+fi
+
+./mach build
+
+mkdir -p "$ROOT/outputs"
+./mach gradle fenix:assembleDebug
+
+found="$(find "$DEST/obj-"* -path '*/fenix/outputs/apk/debug/*.apk' -print 2>/dev/null || true)"
+if [[ -z "$found" ]]; then
+  found="$(find "$DEST" -path '*fenix/outputs/apk/debug/*.apk' -print)"
+fi
+
+for apk in $found; do
+  cp -f "$apk" "$ROOT/outputs/"
+  echo "apk: $ROOT/outputs/$(basename "$apk")"
+done

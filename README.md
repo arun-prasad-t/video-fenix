@@ -18,6 +18,10 @@ That buffer covers progressive video that Gecko's media cache handles. Site play
 
 In-app strings still say Firefox in many places. The launcher name is changed. A branding pass has to land before any public release.
 
+## Launcher icon
+
+The default adaptive icon is a warm ivory play mark (`#F4F1EA`) on `#14161C`. The same mark is the monochrome icon, so a themed launcher can tint it. Settings still offers Firefox's alternate icon artwork.
+
 ## Get a tree you can build
 
 ```bash
@@ -29,12 +33,13 @@ In-app strings still say Firefox in many places. The launcher name is changed. A
 
 https://firefox-source-docs.mozilla.org/mobile/android/
 
-After bootstrap, a debug package is:
+A debug package that uses Mozilla's prebuilt GeckoView, instead of compiling the engine, is:
 
 ```bash
-cd external/firefox
-./mach gradle fenix:assembleDebug
+./scripts/build-debug.sh
 ```
+
+The APK is copied to `outputs/`. The script pins an artifact-mode mozconfig, limits the build to two jobs, and gives Gradle 2 GB. Expect a long first run: it downloads the Android SDK and GeckoView.
 
 Extensions already work in this tree. uBlock Origin installs from addons.mozilla.org. Bundling it, a video shelf, and saving non-DRM files are the next patches.
 
