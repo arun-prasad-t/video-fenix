@@ -14,6 +14,11 @@ fi
 
 export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-25-openjdk}"
 export PATH="$JAVA_HOME/bin:$PATH"
+# The cmdline-tools stub downloads a second binary over IPv6 and fails on
+# this network. Use a copy fetched over IPv4.
+if [[ -x "${HOME}/.mozbuild/android-cli/android-cli" ]]; then
+  export ANDROID_CLI_BIN="${HOME}/.mozbuild/android-cli/android-cli"
+fi
 # This machine has 8 GB of RAM. Keep Gradle and the Mozilla build from
 # taking all of it.
 export GRADLE_OPTS="${GRADLE_OPTS:--Dorg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=512m -Dorg.gradle.workers.max=2}"
