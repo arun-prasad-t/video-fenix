@@ -69,7 +69,9 @@ The APK is copied to `outputs/`. The script pins an artifact-mode mozconfig, lim
 
 ## GitHub build
 
-Pushes to `main`, and pull requests into `main`, run `.github/workflows/debug-apk.yml` on a free public-repo runner. The job clones Firefox 161, applies the patches, and uploads `fenix-arm64-v8a-debug.apk`. Download it from the workflow run’s Artifacts. That file is the phone build: it includes `lib/arm64-v8a/libxul.so`. The first run takes a long time because it downloads the SDK and GeckoView.
+Pushes to `main`, and pull requests into `main`, run `.github/workflows/debug-apk.yml` on a free public-repo runner. The job clones Firefox 161, applies the patches, and builds `fenix-arm64-v8a-debug.apk`. That file includes `lib/arm64-v8a/libxul.so`. The first run takes a long time because it downloads the SDK and GeckoView.
+
+A pull request only uploads that file as a workflow artifact, kept for 14 days. A merge to `main` also publishes a GitHub Release. The tag is `v0.3.<commit count>` (`0.3` comes from `scripts/versions.sh`). The asset is `video-fenix-0.3.<commit count>-arm64.apk`, and the APK’s own version name and version code match that number, so a later release installs over the earlier one. Download it from the repository’s Releases page.
 
 Extensions already work in this tree. uBlock Origin installs from addons.mozilla.org. Bundling it, a video shelf, and saving non-DRM files are still later patches.
 
