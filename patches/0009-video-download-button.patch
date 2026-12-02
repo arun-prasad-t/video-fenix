@@ -135,8 +135,8 @@ index 0000000..3efc5dd
 +            val line = raw.trim()
 +            if (line.startsWith("#EXT-X-STREAM-INF")) {
 +                pending = line
-+            } else if (pending != null && line.isNotEmpty() && !line.startsWith("#")) {
-+                val info = pending!!
++            } else if (line.isNotEmpty() && !line.startsWith("#")) {
++                val info = pending ?: return@forEach
 +                val variantUrl = URL(URL(url), line).toString()
 +                val height = RESOLUTION.find(info)?.groupValues?.get(1)?.toIntOrNull()
 +                val bandwidth = BANDWIDTH.find(info)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
