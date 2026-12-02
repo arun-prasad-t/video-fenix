@@ -148,7 +148,7 @@ new file mode 100644
 index 0000000..b4fe7aa
 --- /dev/null
 +++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabgroups/flow/TabGroupFlowStorageMiddleware.kt
-@@ -0,0 +1,92 @@
+@@ -0,0 +1,91 @@
 +/* This Source Code Form is subject to the terms of the Mozilla Public
 + * License, v. 2.0. If a copy of the MPL was not distributed with this
 + * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
@@ -166,7 +166,6 @@ index 0000000..b4fe7aa
 +import org.mozilla.fenix.tabstray.data.TabsTrayItem
 +import org.mozilla.fenix.tabstray.data.createTab
 +import org.mozilla.fenix.tabstray.data.createTabGroup
-+import org.mozilla.fenix.tabstray.data.toStorageValue
 +import org.mozilla.fenix.tabstray.data.toTabGroupTheme
 +import org.mozilla.fenix.tabstray.redux.action.TabGroupAction
 +
