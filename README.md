@@ -82,14 +82,20 @@ The APK is copied to `outputs/`. The script pins an artifact-mode mozconfig, lim
 
 ## GitHub build
 
-Pushes to `main`, and pull requests into `main`, run `.github/workflows/debug-apk.yml` on a free public-repo runner. The job clones Firefox 161, applies the patches, and builds `fenix-arm64-v8a-debug.apk`. That file includes `lib/arm64-v8a/libxul.so`. The first run takes a long time because it downloads the SDK and GeckoView.
+Pushes to `main`, and pull requests into `main` that change patches, the build scripts, or the APK workflow, run `.github/workflows/debug-apk.yml` on a free public-repo runner. The job clones Firefox 161, applies the patches, and builds `fenix-arm64-v8a-debug.apk`. That file includes `lib/arm64-v8a/libxul.so`. The first run takes a long time because it downloads the SDK and GeckoView. Run it by hand from the Actions tab when a change does not touch those paths.
 
 A pull request only uploads that file as a workflow artifact, kept for 14 days. A merge to `main` also publishes a GitHub Release. The tag is `v0.3.<commit count>` (`0.3` comes from `scripts/versions.sh`). The asset is `video-fenix-0.3.<commit count>-arm64.apk`, and the APK’s own version name and version code match that number, so a later release installs over the earlier one. Download it from the repository’s Releases page.
 
 Every build is signed with `signing/video-fenix-debug.keystore`. Android only installs an update when the new APK has the same signature as the copy already on the phone. A fresh GitHub runner was creating a new debug key for each build, so the phone asked you to uninstall first. Builds that use this key install on top of each other. The APKs published before this key still have other signatures, so the first install of a build that uses this key needs the old Video Fenix removed. After that, updates install on top.
+
+Every push and pull request also runs the `checks` job in `.github/workflows/ci.yml` (`./scripts/check.sh`). That is the check to require before merge. It does not download Firefox. Documentation-only pulls stay mergeable because they are not waiting on an APK job that never starts.
 
 Extensions already work in this tree. uBlock Origin installs from addons.mozilla.org. Bundling it, a video shelf, and saving non-DRM files are still later patches.
 
 ## Bumping Firefox
 
 Patches are against commit `9c70d5d48c866afc2e581d6b7ff6de98a1371d99` (`FIREFOX_161_0_RELEASE`). To move forward, change `scripts/versions.sh`, re-fetch, and rebase the patch. Do not vendor the Firefox history into this repo.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Patches and scripts in this repository are MPL-2.0 ([LICENSE](LICENSE)). The Firefox tree they apply to stays under its own Mozilla licenses ([NOTICE.md](NOTICE.md)). Security reports go through [SECURITY.md](SECURITY.md), not a public issue.
