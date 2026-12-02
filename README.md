@@ -38,7 +38,7 @@ The page still decides how far ahead to buffer. This change stops Gecko from thr
 
 Two experimental switches sit at the top of Settings, under Video Fenix. Both start on.
 
-- **Watch player.** A built-in extension notices when a page exposes a video or audio address, including an HLS or DASH playlist. A Watch chip appears. Play opens that stream in a player whose buffer you set, from 30 seconds to 10 minutes. Tabs that handed over a stream stay out of the inactive group. A page that only offers a blob, which is how YouTube plays, is named as an in-page player. There is no file to take over, and encrypted video is not saved.
+- **Watch player.** When a page is playing a video the site actually exposes, a Download button sits at the bottom right. Tap it and each quality is listed with a size when the playlist or the file provides one. Play opens that quality in the Watch player. A page that only offers a blob, which is how YouTube plays, can show the button without a file to take. Encrypted video is not saved.
 - **Video downloads.** Any file you download from a page, not only the Watch sheet, is fetched in eight parts at once when the server allows it. The Watch sheet opens on its own and shows one bar and a percentage for each part. The file still lands in Firefox’s download list when the parts are joined. A file the server will not split uses the normal single download. An encrypted playlist is refused.
 
 The home screen wordmark is Video Fenix: an ivory play mark on the launcher color. The first-run welcome says Video Fenix. A full replacement of every Firefox string, including the legal terms, is still a later pass.

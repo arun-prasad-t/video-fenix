@@ -1,0 +1,293 @@
+diff --git a/mobile/android/fenix/app/src/main/assets/extensions/videofen_streams/manifest.json b/mobile/android/fenix/app/src/main/assets/extensions/videofen_streams/manifest.json
+index 4651899..e546e01 100644
+--- a/mobile/android/fenix/app/src/main/assets/extensions/videofen_streams/manifest.json
++++ b/mobile/android/fenix/app/src/main/assets/extensions/videofen_streams/manifest.json
+@@ -1,7 +1,7 @@
+ {
+   "manifest_version": 2,
+   "name": "Video Fenix Streams",
+-  "version": "1.1.0",
++  "version": "1.2.0",
+   "description": "Reports playable video and audio addresses to Video Fenix.",
+   "permissions": ["webRequest", "<all_urls>"],
+   "background": {
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/StreamCatalog.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/StreamCatalog.kt
+index e65a51f..4ee89a6 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/StreamCatalog.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/StreamCatalog.kt
+@@ -18,6 +18,8 @@ object StreamCatalog {
+         val pageUrl: String,
+         val contentType: String,
+         val title: String,
++        val quality: String = "File",
++        val sizeBytes: Long = -1L,
+     )
+ 
+     data class Page(
+@@ -52,7 +54,14 @@ object StreamCatalog {
+         }
+         update(page, title) { current ->
+             val next = current.streams.filterNot { it.url == url } +
+-                Stream(url = url, pageUrl = page, contentType = contentType, title = title)
++                Stream(
++                    url = url,
++                    pageUrl = page,
++                    contentType = contentType,
++                    title = title,
++                    quality = qualityLabel(url),
++                    sizeBytes = contentLength,
++                )
+             current.copy(
+                 title = title.ifBlank { current.title },
+                 streams = next.takeLast(MAX_STREAMS_PER_PAGE),
+@@ -73,6 +82,31 @@ object StreamCatalog {
+         pagesInternal.value = current.take(MAX_PAGES)
+     }
+ 
++    fun addQuality(pageUrl: String, title: String, url: String, quality: String, sizeBytes: Long) {
++        update(pageUrl, title) { current ->
++            val next = current.streams.filterNot { it.url == url } +
++                Stream(
++                    url = url,
++                    pageUrl = pageUrl,
++                    contentType = "application/vnd.apple.mpegurl",
++                    title = title,
++                    quality = quality,
++                    sizeBytes = sizeBytes,
++                )
++            current.copy(streams = next.sortedByDescending { it.sizeBytes }.take(MAX_STREAMS_PER_PAGE))
++        }
++    }
++
++    private fun qualityLabel(url: String): String {
++        val path = url.lowercase().substringBefore('?')
++        return when {
++            path.endsWith(".m3u8") -> "HLS"
++            path.endsWith(".mpd") -> "DASH"
++            path.endsWith(".mp3") -> "Audio"
++            else -> "File"
++        }
++    }
++
+     private fun isTinyPiece(url: String, contentLength: Long): Boolean {
+         val path = url.lowercase().substringBefore('?')
+         if (path.endsWith(".m3u8") || path.endsWith(".mpd") || path.endsWith(".mp4") ||
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/StreamGrabber.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/StreamGrabber.kt
+index 2128b29..637ef32 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/StreamGrabber.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/StreamGrabber.kt
+@@ -99,6 +99,13 @@ object StreamGrabber {
+             contentLength = json.optString("contentLength").toLongOrNull() ?: -1L,
+         )
+         WatchLayer.pinOpenTabs(appContext)
++        if (json.optString("kind") != "hidden") {
++            VideoQualities.expand(
++                url = json.optString("url"),
++                pageUrl = pageUrl,
++                title = json.optString("title"),
++            )
++        }
+     }
+ 
+     private fun selectedPage(context: Context): String =
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/VideoQualities.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/VideoQualities.kt
+new file mode 100644
+index 0000000..3efc5dd
+--- /dev/null
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/VideoQualities.kt
+@@ -0,0 +1,101 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++package org.mozilla.fenix.videofen
++
++import java.net.HttpURLConnection
++import java.net.URL
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.SupervisorJob
++import kotlinx.coroutines.launch
++
++/**
++ * Turns a master playlist into one entry per quality, with a size estimate
++ * from the playlist's bandwidth and duration.
++ */
++object VideoQualities {
++    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
++
++    fun expand(url: String, pageUrl: String, title: String) {
++        if (!url.substringBefore('?').lowercase().endsWith(".m3u8")) {
++            return
++        }
++        scope.launch {
++            runCatching { readVariants(url, pageUrl, title) }
++        }
++    }
++
++    private fun readVariants(url: String, pageUrl: String, title: String) {
++        val text = httpText(url)
++        if (!text.contains("#EXT-X-STREAM-INF")) {
++            return
++        }
++        var pending: String? = null
++        text.lineSequence().forEach { raw ->
++            val line = raw.trim()
++            if (line.startsWith("#EXT-X-STREAM-INF")) {
++                pending = line
++            } else if (pending != null && line.isNotEmpty() && !line.startsWith("#")) {
++                val info = pending!!
++                val variantUrl = URL(URL(url), line).toString()
++                val height = RESOLUTION.find(info)?.groupValues?.get(1)?.toIntOrNull()
++                val bandwidth = BANDWIDTH.find(info)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
++                val label = if (height != null) "${height}p" else "Stream"
++                val seconds = runCatching { durationSeconds(httpText(variantUrl)) }.getOrDefault(0.0)
++                val size = if (bandwidth > 0 && seconds > 0) (bandwidth / 8.0 * seconds).toLong() else -1L
++                StreamCatalog.addQuality(
++                    pageUrl = pageUrl,
++                    title = title,
++                    url = variantUrl,
++                    quality = label,
++                    sizeBytes = size,
++                )
++                pending = null
++            }
++        }
++    }
++
++    private fun durationSeconds(playlist: String): Double =
++        playlist.lineSequence().sumOf { line ->
++            if (line.startsWith("#EXTINF:")) {
++                line.removePrefix("#EXTINF:").substringBefore(',').toDoubleOrNull() ?: 0.0
++            } else {
++                0.0
++            }
++        }
++
++    private fun httpText(url: String): String {
++        val connection = URL(url).openConnection() as HttpURLConnection
++        connection.connectTimeout = 15_000
++        connection.readTimeout = 15_000
++        connection.setRequestProperty("User-Agent", USER_AGENT)
++        connection.connect()
++        try {
++            if (connection.responseCode !in 200..299) {
++                error("playlist ${connection.responseCode}")
++            }
++            return connection.inputStream.bufferedReader().use { it.readText() }
++        } finally {
++            connection.disconnect()
++        }
++    }
++
++    fun formatSize(bytes: Long): String {
++        if (bytes <= 0) {
++            return "Size unknown"
++        }
++        val mb = bytes / (1024.0 * 1024.0)
++        return if (mb >= 1024) {
++            String.format("%.1f GB", mb / 1024.0)
++        } else {
++            String.format("%.0f MB", mb)
++        }
++    }
++
++    private val RESOLUTION = Regex("RESOLUTION=\\d+x(\\d+)")
++    private val BANDWIDTH = Regex("BANDWIDTH=(\\d+)")
++    private const val USER_AGENT =
++        "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
++}
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/WatchLayer.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/WatchLayer.kt
+index fb4749c..6489cf0 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/WatchLayer.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/WatchLayer.kt
+@@ -112,7 +112,9 @@ object WatchLayer {
+                 }
+             }
+         }
++        compose.translationZ = 80f
+         root.addView(compose)
++        root.viewTreeObserver.addOnGlobalLayoutListener { compose.bringToFront() }
+         compose.bringToFront()
+     }
+ 
+@@ -129,24 +131,24 @@ object WatchLayer {
+     }
+ 
+     private fun chipParams(activity: Activity): FrameLayout.LayoutParams {
+-        val margin = (activity.resources.displayMetrics.density * 96).toInt()
++        val density = activity.resources.displayMetrics.density
+         return FrameLayout.LayoutParams(
+             ViewGroup.LayoutParams.WRAP_CONTENT,
+             ViewGroup.LayoutParams.WRAP_CONTENT,
+-            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
+-        ).apply { bottomMargin = margin }
++            Gravity.BOTTOM or Gravity.END,
++        ).apply {
++            bottomMargin = (density * 132).toInt()
++            marginEnd = (density * 16).toInt()
++        }
+     }
+ }
+ 
+ @Composable
+ private fun WatchHost(onExpanded: (Boolean) -> Unit) {
+     val context = LocalContext.current
+-    val revision by WatchFlags.revision.collectAsState()
+     val pages by StreamCatalog.pages.collectAsState()
+     val jobs by VideoDownloads.jobs.collectAsState()
+-    val settings = context.components.settings
+-    val playerOn = revision >= 0 && settings.videoFenWatchPlayerEnabled
+-    val downloadsOn = settings.videoFenDownloadsEnabled
++    val downloadsOn = context.components.settings.videoFenDownloadsEnabled
+     var open by remember { mutableStateOf(false) }
+     var playing by remember { mutableStateOf<StreamCatalog.Stream?>(null) }
+ 
+@@ -159,7 +161,8 @@ private fun WatchHost(onExpanded: (Boolean) -> Unit) {
+         }
+     }
+ 
+-    val visible = playerOn || downloadsOn || jobs.isNotEmpty()
++    val hasVideo = pages.any { it.streams.isNotEmpty() || it.hidesFile }
++    val visible = hasVideo || jobs.isNotEmpty()
+     androidx.compose.runtime.SideEffect {
+         onExpanded(open && visible)
+     }
+@@ -232,10 +235,9 @@ private fun WatchHost(onExpanded: (Boolean) -> Unit) {
+ private fun WatchChip(pages: List<StreamCatalog.Page>, onClick: () -> Unit) {
+     val count = pages.sumOf { it.streams.size }
+     val label = when {
+-        count == 1 -> "1 video"
+-        count > 1 -> "$count videos"
+-        pages.any { it.hidesFile } -> "In-page player"
+-        else -> "Find video"
++        count == 1 -> "1 quality"
++        count > 1 -> "$count qualities"
++        else -> "On this page"
+     }
+     Row(
+         modifier = Modifier
+@@ -252,7 +254,7 @@ private fun WatchChip(pages: List<StreamCatalog.Page>, onClick: () -> Unit) {
+                 .clip(RoundedCornerShape(99.dp))
+                 .background(Amber),
+         )
+-        Text(text = "Watch", color = Ivory, fontWeight = FontWeight.SemiBold)
++        Text(text = "Download", color = Ivory, fontWeight = FontWeight.SemiBold)
+         Text(text = label, color = Muted)
+     }
+ }
+@@ -294,8 +296,13 @@ private fun WatchList(
+             page.streams.forEach { stream ->
+                 val title = stream.title.ifBlank { page.title }.ifBlank { nameOf(stream.url) }
+                 Column(modifier = Modifier.padding(top = 8.dp)) {
++                    Text(text = stream.quality, color = Ivory, fontWeight = FontWeight.Medium)
+                     Text(text = title, color = Ivory)
+-                    Text(text = kindOf(stream), color = Muted, style = MaterialTheme.typography.bodySmall)
++                    Text(
++                        text = VideoQualities.formatSize(stream.sizeBytes),
++                        color = Muted,
++                        style = MaterialTheme.typography.bodySmall,
++                    )
+                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                         Button(
+                             onClick = { onPlay(stream) },
