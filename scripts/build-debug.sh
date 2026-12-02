@@ -31,6 +31,36 @@ export MOZ_PARALLEL_BUILD="${MOZ_PARALLEL_BUILD:-2}"
 
 "$ROOT/scripts/apply.sh"
 
+# GitHub's runner has no debug keystore, so Gradle creates a new one on every
+# build. Android then refuses the next APK because the signature changed.
+# This key is the same for every Video Fenix build. It is a debug key, not a
+# store key: the passwords are the public Android debug passwords.
+KEYSTORE="$ROOT/signing/video-fenix-debug.keystore"
+if [[ ! -f "$KEYSTORE" ]]; then
+  echo "missing $KEYSTORE" >&2
+  exit 1
+fi
+mkdir -p "${HOME}/.android"
+cp -f "$KEYSTORE" "${HOME}/.android/debug.keystore"
+GRADLE_FILE="$DEST/mobile/android/fenix/app/build.gradle"
+if ! grep -q 'video-fenix-debug-keystore' "$GRADLE_FILE"; then
+  cat >> "$GRADLE_FILE" << EOF
+
+// video-fenix-debug-keystore: sign every build with the same debug key.
+android {
+    signingConfigs {
+        debug {
+            storeFile file("${KEYSTORE}")
+            storePassword "android"
+            keyAlias "androiddebugkey"
+            keyPassword "android"
+        }
+    }
+}
+EOF
+fi
+echo "debug signing key: ${KEYSTORE}"
+
 # A merge to main sets these. The debug variant otherwise stays on versionCode 1,
 # and Android then refuses to install the new APK over the previous one.
 if [[ -n "${VIDEOFEN_VERSION_CODE:-}" && -n "${VIDEOFEN_VERSION_NAME:-}" ]]; then

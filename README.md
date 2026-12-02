@@ -86,6 +86,8 @@ Pushes to `main`, and pull requests into `main`, run `.github/workflows/debug-ap
 
 A pull request only uploads that file as a workflow artifact, kept for 14 days. A merge to `main` also publishes a GitHub Release. The tag is `v0.3.<commit count>` (`0.3` comes from `scripts/versions.sh`). The asset is `video-fenix-0.3.<commit count>-arm64.apk`, and the APK’s own version name and version code match that number, so a later release installs over the earlier one. Download it from the repository’s Releases page.
 
+Every build is signed with `signing/video-fenix-debug.keystore`. Android only installs an update when the new APK has the same signature as the copy already on the phone. A fresh GitHub runner was creating a new debug key for each build, so the phone asked you to uninstall first. Builds that use this key install on top of each other. The APKs published before this key still have other signatures, so the first install of a build that uses this key needs the old Video Fenix removed. After that, updates install on top.
+
 Extensions already work in this tree. uBlock Origin installs from addons.mozilla.org. Bundling it, a video shelf, and saving non-DRM files are still later patches.
 
 ## Bumping Firefox
