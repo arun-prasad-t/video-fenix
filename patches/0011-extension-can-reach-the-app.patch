@@ -1,0 +1,17 @@
+diff --git a/mobile/android/fenix/app/src/main/assets/extensions/videofen_streams/manifest.json b/mobile/android/fenix/app/src/main/assets/extensions/videofen_streams/manifest.json
+index e546e01..597c6e5 100644
+--- a/mobile/android/fenix/app/src/main/assets/extensions/videofen_streams/manifest.json
++++ b/mobile/android/fenix/app/src/main/assets/extensions/videofen_streams/manifest.json
+@@ -1,9 +1,10 @@
+ {
+   "manifest_version": 2,
+   "name": "Video Fenix Streams",
+-  "version": "1.2.0",
++  "version": "1.3.0",
+   "description": "Reports playable video and audio addresses to Video Fenix.",
+-  "permissions": ["webRequest", "<all_urls>"],
++  "incognito": "spanning",
++  "permissions": ["webRequest", "nativeMessaging", "geckoViewAddons", "<all_urls>"],
+   "background": {
+     "scripts": ["background.js"]
+   },

@@ -38,7 +38,7 @@ The page still decides how far ahead to buffer. This change stops Gecko from thr
 
 Two experimental switches sit at the top of Settings, under Video Fenix. Both start on.
 
-- **Watch player.** When a page is playing a video the site actually exposes, a Download button sits at the bottom right. Tap it and each quality is listed with a size when the playlist or the file provides one. Play opens that quality in the Watch player. A page that only offers a blob, which is how YouTube plays, can show the button without a file to take. Encrypted video is not saved.
+- **Watch player.** A built-in extension is allowed to message the app, which is what Gecko requires before a page can hand a video address over. When a page is playing a video the site actually exposes, a Download button sits at the bottom right. Tap it and each quality is listed with a size when the playlist or the file provides one. Play opens that quality in the Watch player. A page that only offers a blob, which is how YouTube plays, can show the button without a file to take. Encrypted video is not saved.
 - **Video downloads.** Any file you download from a page, not only the Watch sheet, is fetched in eight parts at once when the server allows it. The Watch sheet opens on its own and shows one bar and a percentage for each part. The file still lands in Firefox’s download list when the parts are joined. A file the server will not split uses the normal single download. An encrypted playlist is refused.
 
 The home screen wordmark is Video Fenix: an ivory play mark on the launcher color. The first-run welcome says Video Fenix. A full replacement of every Firefox string, including the legal terms, is still a later pass.
