@@ -1,0 +1,138 @@
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/browser/BrowserFragment.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/browser/BrowserFragment.kt
+index d9e862bc..c427e4cc 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/browser/BrowserFragment.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/browser/BrowserFragment.kt
+@@ -573,6 +573,19 @@ class BrowserFragment : BaseBrowserFragment(), UserInteractionHandler, SystemIns
+                         .defaultLocation
+                 },
+             )
++        }.let { candidates ->
++            val openInGroup =
++                OpenInTabGroupContextMenuCandidate.create(
++                    context = context,
++                    scope = viewLifecycleOwner.lifecycleScope,
++                    tabsUseCases = context.components.useCases.tabsUseCases,
++                    tabDataCoordinator = context.components.tabDataCoordinator,
++                )
++            val withGroup = candidates.toMutableList()
++            val openInNewTab =
++                withGroup.indexOfFirst { it.id == "mozac.feature.contextmenu.open_in_new_tab" }
++            withGroup.add(if (openInNewTab >= 0) openInNewTab + 1 else 0, openInGroup)
++            withGroup
+         } +
+             createOpenInExternalAppCandidate(
+                 requireContext(),
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/browser/OpenInTabGroupContextMenuCandidate.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/browser/OpenInTabGroupContextMenuCandidate.kt
+new file mode 100644
+index 00000000..38271b15
+--- /dev/null
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/browser/OpenInTabGroupContextMenuCandidate.kt
+@@ -0,0 +1,95 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++package org.mozilla.fenix.browser
++
++import android.content.Context
++import android.net.Uri
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.launch
++import mozilla.components.browser.state.state.SessionState
++import mozilla.components.concept.engine.HitResult
++import mozilla.components.feature.contextmenu.ContextMenuCandidate
++import mozilla.components.feature.tabdata.coordinator.TabDataCoordinator
++import mozilla.components.feature.tabs.TabsUseCases
++import org.mozilla.fenix.R
++import org.mozilla.fenix.tabstray.data.TabGroupTheme
++
++/**
++ * Long-press item that opens the link in a new tab and puts that tab in a group.
++ *
++ * If the page you are on is already in a group, the new tab joins it. Otherwise
++ * the current tab and the new tab become a new group, named after the site.
++ */
++object OpenInTabGroupContextMenuCandidate {
++    fun create(
++        context: Context,
++        scope: CoroutineScope,
++        tabsUseCases: TabsUseCases,
++        tabDataCoordinator: TabDataCoordinator,
++    ): ContextMenuCandidate =
++        ContextMenuCandidate(
++            id = "videofen.contextmenu.open_in_tab_group",
++            label = context.getString(R.string.videofen_context_open_in_tab_group),
++            showFor = { tab, hitResult ->
++                !tab.content.private && hitResult.httpLink() != null
++            },
++            action = { parent, hitResult ->
++                val link = hitResult.httpLink() ?: return@ContextMenuCandidate
++                scope.launch(Dispatchers.Default) {
++                    openInGroup(
++                        parent = parent,
++                        link = link,
++                        tabsUseCases = tabsUseCases,
++                        tabDataCoordinator = tabDataCoordinator,
++                    )
++                }
++            },
++        )
++
++    private suspend fun openInGroup(
++        parent: SessionState,
++        link: String,
++        tabsUseCases: TabsUseCases,
++        tabDataCoordinator: TabDataCoordinator,
++    ) {
++        val newTabId =
++            tabsUseCases.addTab(
++                url = link,
++                selectTab = true,
++                startLoading = true,
++                parentId = parent.id,
++                contextId = parent.contextId,
++                private = false,
++            )
++        val existingGroupId =
++            tabDataCoordinator.tabsSnapshot.value
++                ?.normalTabs
++                ?.firstOrNull { it.id == parent.id }
++                ?.tabGroupId
++        if (existingGroupId != null) {
++            tabDataCoordinator.addTabsToTabGroup(
++                tabGroupId = existingGroupId,
++                tabIds = listOf(newTabId),
++            )
++            return
++        }
++        val host = Uri.parse(parent.content.url).host?.removePrefix("www.").orEmpty()
++        val title = host.ifBlank { "Group" }
++        val themes = TabGroupTheme.entries
++        val theme = themes[(title.hashCode() and Int.MAX_VALUE) % themes.size]
++        tabDataCoordinator.createTabGroup(
++            title = title,
++            theme = theme.toStorageValue(),
++            tabIds = listOf(parent.id, newTabId),
++            anchorTabId = parent.id,
++        )
++    }
++}
++
++private fun HitResult.httpLink(): String? {
++    val link = getUrl()
++    return link.takeIf { it.startsWith("http://") || it.startsWith("https://") }
++}
+diff --git a/mobile/android/fenix/app/src/main/res/values/videofen_context_strings.xml b/mobile/android/fenix/app/src/main/res/values/videofen_context_strings.xml
+new file mode 100644
+index 00000000..b0049732
+--- /dev/null
++++ b/mobile/android/fenix/app/src/main/res/values/videofen_context_strings.xml
+@@ -0,0 +1,7 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- This Source Code Form is subject to the terms of the Mozilla Public
++   - License, v. 2.0. If a copy of the MPL was not distributed with this
++   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
++<resources>
++    <string name="videofen_context_open_in_tab_group">Open in new tab in group</string>
++</resources>

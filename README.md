@@ -55,6 +55,8 @@ Firefox 161 already implements tab groups: a name, a color, drag one tab onto an
 
 Groups are saved with the profile. Ungroup, edit, share, and delete are the actions already built into the tab manager.
 
+Long-press a link and choose **Open in new tab in group**. The new tab joins the group you are already in. If the page is not in a group yet, the current tab and the new tab become a group named after the site, and the group strip appears.
+
 ## Launcher icon
 
 The default adaptive icon is a browser window: an ivory page, a short address bar, and a play mark in the page, on `#14161C`. The monochrome icon is the same window, so a themed launcher can tint it. Settings still offers Firefox's alternate icon artwork.
