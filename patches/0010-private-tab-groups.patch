@@ -1,0 +1,586 @@
+diff --git a/mobile/android/android-components/components/feature/tabdata-coordinator/src/main/java/mozilla/components/feature/tabdata/coordinator/TabDataCoordinator.kt b/mobile/android/android-components/components/feature/tabdata-coordinator/src/main/java/mozilla/components/feature/tabdata/coordinator/TabDataCoordinator.kt
+index 0f51283..69ff682 100644
+--- a/mobile/android/android-components/components/feature/tabdata-coordinator/src/main/java/mozilla/components/feature/tabdata/coordinator/TabDataCoordinator.kt
++++ b/mobile/android/android-components/components/feature/tabdata-coordinator/src/main/java/mozilla/components/feature/tabdata/coordinator/TabDataCoordinator.kt
+@@ -396,14 +396,26 @@ class DefaultTabDataCoordinator(
+      * Returns the ID of the list's tab IDs that appears sequentially-first within the aggregate list of normal tabs. As
+      * a fallback, the list's first tab ID will be used instead.
+      */
+-    private fun List<String>.sequentiallyFirstTabId(): String =
+-        tabsSnapshot.value?.normalTabs?.firstOrNull { it.id in this }?.id ?: first()
++    private fun List<String>.sequentiallyFirstTabId(): String {
++        val snapshot = tabsSnapshot.value
++        return snapshot?.normalTabs?.firstOrNull { it.id in this }?.id
++            ?: snapshot?.privateTabs?.firstOrNull { it.id in this }?.id
++            ?: first()
++    }
+ 
+     /** Transforms the inputted data into the final [TabsSnapshot] model. */
+     private fun transformTabData(tabData: CombinedTabData): TabsSnapshot {
+         val isInactiveTabsEnabled = isInactiveTabsEnabled()
+         val isTabGroupsEnabled = isTabGroupsEnabled()
+-        val privateTabs = tabData.tabs.filter { tab -> tab.private }
++        val privateTabs =
++            tabData.tabs.filter { tab -> tab.private }.map { tab ->
++                if (!isTabGroupsEnabled) {
++                    tab
++                } else {
++                    val assignedGroupId = tabData.tabGroupAssignments[tab.id]
++                    if (assignedGroupId == tab.tabGroupId) tab else tab.copy(tabGroupId = assignedGroupId)
++                }
++            }
+         val (normalTabsWithGroupAssignments, closedTabGroupIds, transformedTabGroups) =
+             processTabGroups(tabData = tabData)
+         val inactiveTabs =
+diff --git a/mobile/android/android-components/components/feature/tabdata-coordinator/src/main/java/mozilla/components/feature/tabdata/coordinator/data/TabsSnapshotQueries.kt b/mobile/android/android-components/components/feature/tabdata-coordinator/src/main/java/mozilla/components/feature/tabdata/coordinator/data/TabsSnapshotQueries.kt
+index 3fd12de..cc0ea20 100644
+--- a/mobile/android/android-components/components/feature/tabdata-coordinator/src/main/java/mozilla/components/feature/tabdata/coordinator/data/TabsSnapshotQueries.kt
++++ b/mobile/android/android-components/components/feature/tabdata-coordinator/src/main/java/mozilla/components/feature/tabdata/coordinator/data/TabsSnapshotQueries.kt
+@@ -26,7 +26,12 @@ fun TabsSnapshot.findTabGroup(id: String): TabGroup? = tabGroups.find { it.id ==
+  *
+  * @param tabGroupId The ID of the tab group.
+  */
+-fun TabsSnapshot.tabsInTabGroup(tabGroupId: String): List<Tab> = normalTabs.filter { it.tabGroupId == tabGroupId }
++fun TabsSnapshot.tabsInTabGroup(tabGroupId: String): List<Tab> {
++    val normal = normalTabs.filter { it.tabGroupId == tabGroupId }
++    // A group stays in one browsing mode. Private tabs are used only when the group has no normal tabs,
++    // so a private page never shares a group with the normal tab list.
++    return normal.ifEmpty { privateTabs.filter { it.tabGroupId == tabGroupId } }
++}
+ 
+ /**
+  * Fetches the IDs of the open tabs assigned to the group with [tabGroupId], in the order they appear in the tab list.
+@@ -43,7 +48,7 @@ fun TabsSnapshot.tabIdsInTabGroup(tabGroupId: String): List<String> =
+  * @param tabGroupId The ID of the tab group.
+  */
+ fun TabsSnapshot.firstTabIdInTabGroup(tabGroupId: String): String? =
+-    normalTabs.firstOrNull { it.tabGroupId == tabGroupId }?.id
++    tabsInTabGroup(tabGroupId = tabGroupId).firstOrNull()?.id
+ 
+ /**
+  * Fetches the ID of the last open tab in the group with [tabGroupId], or null if the group is empty or does not exist.
+@@ -51,4 +56,4 @@ fun TabsSnapshot.firstTabIdInTabGroup(tabGroupId: String): String? =
+  * @param tabGroupId The ID of the tab group.
+  */
+ fun TabsSnapshot.lastTabIdInTabGroup(tabGroupId: String): String? =
+-    normalTabs.lastOrNull { it.tabGroupId == tabGroupId }?.id
++    tabsInTabGroup(tabGroupId = tabGroupId).lastOrNull()?.id
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/browser/OpenInTabGroupContextMenuCandidate.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/browser/OpenInTabGroupContextMenuCandidate.kt
+index 38271b1..edd3878 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/browser/OpenInTabGroupContextMenuCandidate.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/browser/OpenInTabGroupContextMenuCandidate.kt
+@@ -33,8 +33,8 @@ object OpenInTabGroupContextMenuCandidate {
+         ContextMenuCandidate(
+             id = "videofen.contextmenu.open_in_tab_group",
+             label = context.getString(R.string.videofen_context_open_in_tab_group),
+-            showFor = { tab, hitResult ->
+-                !tab.content.private && hitResult.httpLink() != null
++            showFor = { _, hitResult ->
++                hitResult.httpLink() != null
+             },
+             action = { parent, hitResult ->
+                 val link = hitResult.httpLink() ?: return@ContextMenuCandidate
+@@ -62,13 +62,11 @@ object OpenInTabGroupContextMenuCandidate {
+                 startLoading = true,
+                 parentId = parent.id,
+                 contextId = parent.contextId,
+-                private = false,
++                private = parent.content.private,
+             )
+-        val existingGroupId =
+-            tabDataCoordinator.tabsSnapshot.value
+-                ?.normalTabs
+-                ?.firstOrNull { it.id == parent.id }
+-                ?.tabGroupId
++        val snapshot = tabDataCoordinator.tabsSnapshot.value
++        val openTabs = if (parent.content.private) snapshot?.privateTabs else snapshot?.normalTabs
++        val existingGroupId = openTabs?.firstOrNull { it.id == parent.id }?.tabGroupId
+         if (existingGroupId != null) {
+             tabDataCoordinator.addTabsToTabGroup(
+                 tabGroupId = existingGroupId,
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabgroups/flow/TabGroupFlowFragment.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabgroups/flow/TabGroupFlowFragment.kt
+index 861c23e..0ce4c8f 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabgroups/flow/TabGroupFlowFragment.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabgroups/flow/TabGroupFlowFragment.kt
+@@ -121,14 +121,21 @@ class TabGroupFlowFragment : DialogFragment() {
+                             stringResource(id = R.string.add_to_tab_group_bottom_sheet_grabber_content_description),
+                         showBetaLabel = true,
+                     )
+-            ) {
++            ) { destination ->
++                val snapshot by
++                    requireComponents.tabDataCoordinator.tabsSnapshot.collectAsStateWithLifecycle()
+                 AddToTabGroup(
+-                    tabGroups = state.groups,
++                    tabGroups = snapshot.groupsForTab(tabId = destination.tabId),
+                     onAddToNewTabGroup = {
+-                        store.dispatch(TabGroupAction.TabAddedToNewTabGroup(tabId = it.tabId))
++                        store.dispatch(TabGroupAction.TabAddedToNewTabGroup(tabId = destination.tabId))
+                     },
+                     onAddToExistingTabGroup = { group ->
+-                        store.dispatch(TabGroupAction.TabAddedToExistingTabGroup(groupId = group.id, tabId = it.tabId))
++                        store.dispatch(
++                            TabGroupAction.TabAddedToExistingTabGroup(
++                                groupId = group.id,
++                                tabId = destination.tabId,
++                            ),
++                        )
+                     },
+                 )
+             }
+@@ -162,7 +169,13 @@ class TabGroupFlowFragment : DialogFragment() {
+                                 homepageAsNewTabEnabled = settings.enableHomepageAsNewTab,
+                             )
+                     ) ?: createInitialState(settings = settings, args = args),
+-                middlewares = listOf(TabGroupFlowTelemetryMiddleware()),
++                middlewares =
++                    listOf(
++                        TabGroupFlowStorageMiddleware(
++                            tabDataCoordinator = requireComponents.tabDataCoordinator,
++                        ),
++                        TabGroupFlowTelemetryMiddleware(),
++                    ),
+             )
+         }
+     }
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabgroups/flow/TabGroupFlowStorageMiddleware.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabgroups/flow/TabGroupFlowStorageMiddleware.kt
+new file mode 100644
+index 0000000..b4fe7aa
+--- /dev/null
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabgroups/flow/TabGroupFlowStorageMiddleware.kt
+@@ -0,0 +1,92 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++package org.mozilla.fenix.tabgroups.flow
++
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.launch
++import mozilla.components.feature.tabdata.coordinator.TabDataCoordinator
++import mozilla.components.feature.tabdata.coordinator.data.TabsSnapshot
++import mozilla.components.feature.tabdata.coordinator.data.findTab
++import mozilla.components.lib.state.Middleware
++import mozilla.components.lib.state.Store
++import org.mozilla.fenix.tabstray.data.TabsTrayItem
++import org.mozilla.fenix.tabstray.data.createTab
++import org.mozilla.fenix.tabstray.data.createTabGroup
++import org.mozilla.fenix.tabstray.data.toStorageValue
++import org.mozilla.fenix.tabstray.data.toTabGroupTheme
++import org.mozilla.fenix.tabstray.redux.action.TabGroupAction
++
++/**
++ * Saves the browser-menu "Add to group" choice, including for a private tab.
++ */
++class TabGroupFlowStorageMiddleware(
++    private val tabDataCoordinator: TabDataCoordinator,
++    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default),
++) : Middleware<TabGroupFlowState, TabGroupAction> {
++    override fun invoke(
++        store: Store<TabGroupFlowState, TabGroupAction>,
++        next: (TabGroupAction) -> Unit,
++        action: TabGroupAction,
++    ) {
++        when (action) {
++            TabGroupAction.SaveClicked -> saveNewGroup(store.state)
++            is TabGroupAction.TabAddedToExistingTabGroup -> {
++                scope.launch {
++                    tabDataCoordinator.addTabsToTabGroup(
++                        tabGroupId = action.groupId,
++                        tabIds = listOf(action.tabId),
++                    )
++                }
++            }
++            else -> Unit
++        }
++        next(action)
++    }
++
++    private fun saveNewGroup(state: TabGroupFlowState) {
++        val form = state.formState ?: return
++        if (form.tabGroupId != null) {
++            return
++        }
++        val tabId =
++            state.backStack.filterIsInstance<TabGroupFlowDestination.AddToTabGroup>().lastOrNull()?.tabId
++                ?: return
++        scope.launch {
++            tabDataCoordinator.createTabGroup(
++                title = form.name,
++                theme = form.theme.toStorageValue(),
++                tabIds = listOf(tabId),
++            )
++        }
++    }
++}
++
++/** Groups the tab can join: private tabs only see private groups, and normal tabs only see normal groups. */
++fun TabsSnapshot?.groupsForTab(tabId: String): List<TabsTrayItem.TabGroup> {
++    val snapshot = this ?: return emptyList()
++    val tab = snapshot.findTab(id = tabId) ?: return emptyList()
++    val members = if (tab.private) snapshot.privateTabs else snapshot.normalTabs
++    return snapshot.openTabGroups.mapNotNull { group ->
++        val tabs = members.filter { it.tabGroupId == group.id }
++        if (tabs.isEmpty()) {
++            return@mapNotNull null
++        }
++        createTabGroup(
++            id = group.id,
++            title = group.title,
++            theme = group.theme.toTabGroupTheme(),
++            tabs = tabs.map { member ->
++                createTab(
++                    url = member.url,
++                    id = member.id,
++                    title = member.title,
++                    private = member.private,
++                )
++            },
++            lastModified = group.lastModified,
++        )
++    }
++}
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabgroups/middleware/TabGroupMiddleware.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabgroups/middleware/TabGroupMiddleware.kt
+index 45df70c..a53393e 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabgroups/middleware/TabGroupMiddleware.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabgroups/middleware/TabGroupMiddleware.kt
+@@ -6,9 +6,11 @@ package org.mozilla.fenix.tabgroups.middleware
+ 
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.flow.first
+ import kotlinx.coroutines.launch
+ import mozilla.components.browser.state.action.BrowserAction
+ import mozilla.components.browser.state.action.TabListAction
++import mozilla.components.browser.state.selector.privateTabs
+ import mozilla.components.browser.state.state.BrowserState
+ import mozilla.components.feature.tabgroups.storage.repository.TabGroupRepository
+ import mozilla.components.lib.state.Middleware
+@@ -30,19 +32,28 @@ class TabGroupMiddleware(
+         next: (BrowserAction) -> Unit,
+         action: BrowserAction,
+     ) {
++        val privateTabIds =
++            if (
++                action is TabListAction.RemoveAllNormalTabsAction ||
++                action is TabListAction.RemoveAllPrivateTabsAction
++            ) {
++                store.state.privateTabs.map { it.id }.toSet()
++            } else {
++                emptySet()
++            }
+         next(action)
+ 
+         when (action) {
+-            is TabListAction -> processAction(action)
++            is TabListAction -> processAction(action = action, privateTabIds = privateTabIds)
+             else -> {}
+         }
+     }
+ 
+-    internal fun processAction(action: TabListAction) {
++    internal fun processAction(action: TabListAction, privateTabIds: Set<String> = emptySet()) {
+         when (action) {
+             TabListAction.RemoveAllNormalTabsAction -> {
+                 scope.launch {
+-                    tabGroupRepository.closeAllTabGroups()
++                    closeNormalTabGroups(privateTabIds = privateTabIds)
+                 }
+             }
+             is TabListAction.RemoveAllTabsAction -> {
+@@ -65,9 +76,45 @@ class TabGroupMiddleware(
+             is TabListAction.AddTabAction,
+             is TabListAction.MoveTabsAction,
+             is TabListAction.RestoreAction,
+-            is TabListAction.SelectTabAction,
+-            is TabListAction.RemoveAllPrivateTabsAction // Tab groups are not supported in Private browsing
+-            -> {} // no-op
++            is TabListAction.SelectTabAction -> {} // no-op
++
++            is TabListAction.RemoveAllPrivateTabsAction -> {
++                scope.launch {
++                    deletePrivateTabGroups(privateTabIds = privateTabIds)
++                }
++            }
++        }
++    }
++
++    private suspend fun closeNormalTabGroups(privateTabIds: Set<String>) {
++        if (privateTabIds.isEmpty()) {
++            tabGroupRepository.closeAllTabGroups()
++            return
++        }
++        val data = tabGroupRepository.tabGroupDataFlow.first()
++        val privateGroupIds = data.tabGroupAssignments.filterKeys { it in privateTabIds }.values.toSet()
++        if (privateGroupIds.isEmpty()) {
++            tabGroupRepository.closeAllTabGroups()
++            return
++        }
++        data.tabGroups.filter { it.id !in privateGroupIds }.forEach { group ->
++            tabGroupRepository.closeTabGroup(tabGroupId = group.id)
++        }
++    }
++
++    private suspend fun deletePrivateTabGroups(privateTabIds: Set<String>) {
++        if (privateTabIds.isEmpty()) {
++            return
++        }
++        val data = tabGroupRepository.tabGroupDataFlow.first()
++        tabGroupRepository.deleteTabGroupAssignmentsById(tabIds = privateTabIds.toList())
++        val privateOnlyGroups =
++            data.tabGroups.map { it.id }.filter { groupId ->
++                val members = data.tabGroupAssignments.filterValues { it == groupId }.keys
++                members.isNotEmpty() && members.all { it in privateTabIds }
++            }
++        if (privateOnlyGroups.isNotEmpty()) {
++            tabGroupRepository.deleteTabGroupsById(ids = privateOnlyGroups)
+         }
+     }
+ }
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabgroups/strip/redux/TabGroupsStripMiddleware.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabgroups/strip/redux/TabGroupsStripMiddleware.kt
+index 86f2e19..ed119c7 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabgroups/strip/redux/TabGroupsStripMiddleware.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabgroups/strip/redux/TabGroupsStripMiddleware.kt
+@@ -68,7 +68,12 @@ private fun TabsSnapshot?.toTabGroupAction(): TabGroupsStripAction {
+         return TabGroupsStripAction.TabGroupCleared
+     }
+ 
+-    val tabsById = snapshot.normalTabs.associateBy { it.id }
++    val tabsById =
++        if (selectedTab.private) {
++            snapshot.privateTabs.associateBy { it.id }
++        } else {
++            snapshot.normalTabs.associateBy { it.id }
++        }
+     val tabs =
+         group.tabIds
+             .mapNotNull { tabsById[it] }
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/data/TabsSnapshotMapper.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/data/TabsSnapshotMapper.kt
+index 4fe1039..6a9a55e 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/data/TabsSnapshotMapper.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/data/TabsSnapshotMapper.kt
+@@ -62,8 +62,46 @@ fun TabsSnapshot.toTabStorageUpdate(): TabStorageUpdate {
+         }
+     }
+ 
+-    val displayPrivateTabs = privateTabs.map { it.toDisplayTab(selectedTabId = selectedTab?.id) }
++    val privateGroupBuckets = tabGroups.mapValues { (_, group) -> MutableTabGroup(metaData = group.metaData) }
++    val privateItems: MutableList<Any> = mutableListOf()
++    val groupsIncludedInPrivateItems = hashSetOf<String>()
++    var selectedPrivateItemIndex = 0
++
++    privateTabs.forEach { tab ->
++        val displayTab = tab.toDisplayTab(selectedTabId = selectedTab?.id)
++        val assignedGroup = privateGroupBuckets[tab.tabGroupId]
++
++        if (assignedGroup != null && !assignedGroup.metaData.closed) {
++            addToTabGroup(
++                tab = displayTab,
++                assignedGroup = assignedGroup,
++                normalItems = privateItems,
++                groupsIncludedInNormalItems = groupsIncludedInPrivateItems,
++                updateSelectedItemIndex = { selectedPrivateItemIndex = it },
++            )
++        } else {
++            privateItems.add(displayTab)
++            if (displayTab.isFocused) {
++                selectedPrivateItemIndex = privateItems.lastIndex
++            }
++        }
++    }
++
+     val (displayTabGroups, displayNormalItems) = generateDisplayModels(normalItems = normalItems, tabGroups = tabGroups)
++    val privateOnlyGroupIds =
++        privateTabs.mapNotNull { it.tabGroupId }.toSet() - normalTabs.mapNotNull { it.tabGroupId }.toSet()
++    val displayPrivateTabs =
++        privateItems.mapNotNull { item ->
++            when (item) {
++                is MutableTabGroup ->
++                    displayGroup(
++                        group = item,
++                        tabs = item.tabs,
++                    )
++                is TabsTrayItem.Tab -> item
++                else -> null
++            }
++        }
+ 
+     return TabStorageUpdate(
+         selectedTabId = selectedTab?.id,
+@@ -72,8 +110,8 @@ fun TabsSnapshot.toTabStorageUpdate(): TabStorageUpdate {
+         selectedNormalItemIndex = selectedNormalItemIndex,
+         inactiveTabs = inactiveTabs,
+         privateTabs = displayPrivateTabs,
+-        selectedPrivateItemIndex = displayPrivateTabs.indexOfFirst { it.isFocused }.coerceAtLeast(0),
+-        tabGroups = displayTabGroups,
++        selectedPrivateItemIndex = selectedPrivateItemIndex,
++        tabGroups = displayTabGroups.filter { it.id !in privateOnlyGroupIds },
+     )
+ }
+ 
+@@ -113,21 +151,24 @@ private fun addToTabGroup(
+     }
+ }
+ 
++private fun displayGroup(group: MutableTabGroup, tabs: List<TabsTrayItem.Tab>) =
++    TabsTrayItem.TabGroup(
++        id = group.metaData.id,
++        title = group.metaData.title,
++        theme = group.metaData.theme.toTabGroupTheme(),
++        tabs = tabs,
++        closed = group.metaData.closed,
++        lastModified = group.metaData.lastModified,
++        isFocused = group.isFocused,
++        initialScrollIndex = group.initialScrollIndex,
++    )
++
+ private fun generateDisplayModels(
+     normalItems: List<Any>,
+     tabGroups: Map<String, MutableTabGroup>,
+ ): Pair<List<TabsTrayItem.TabGroup>, List<TabsTrayItem>> {
+     val displayTabGroups = tabGroups.mapValues { (_, group) ->
+-        TabsTrayItem.TabGroup(
+-            id = group.metaData.id,
+-            title = group.metaData.title,
+-            theme = group.metaData.theme.toTabGroupTheme(),
+-            tabs = group.tabs,
+-            closed = group.metaData.closed,
+-            lastModified = group.metaData.lastModified,
+-            isFocused = group.isFocused,
+-            initialScrollIndex = group.initialScrollIndex,
+-        )
++        displayGroup(group = group, tabs = group.tabs)
+     }
+     val displayNormalItems = normalItems.mapNotNull { item ->
+         when (item) {
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/tabpage/PrivateTabsPage.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/tabpage/PrivateTabsPage.kt
+index 97ae4ec..54386b6 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/tabpage/PrivateTabsPage.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/tabpage/PrivateTabsPage.kt
+@@ -27,6 +27,7 @@ import org.mozilla.fenix.R
+ import org.mozilla.fenix.pbmlock.UnlockPrivateTabsTrayScreen
+ import org.mozilla.fenix.tabstray.TabsTrayTestTag
+ import org.mozilla.fenix.tabstray.data.TabsTrayItem
++import org.mozilla.fenix.tabstray.redux.state.TabsTrayState.DragProcessingState
+ import org.mozilla.fenix.tabstray.redux.state.TabsTrayState.Mode
+ import org.mozilla.fenix.tabstray.redux.state.TabsTrayState.PrivateBrowsingState
+ import org.mozilla.fenix.tabstray.redux.state.TabsTrayState.TabsTrayConfig
+@@ -44,6 +45,14 @@ private val EmptyPageWidth = 190.dp
+  * @param onItemLongClick Invoked when the user long clicks on a tab.
+  * @param itemInteractionHandler Handles tab interactions such as moves and drag and drop.
+  * @param onUnlockPbmClick Invoked when user clicks on Unlock button.
++ * @param onEditTabGroupClick Invoked when a private tab group is requested to be edited.
++ * @param onCloseTabGroupClick Invoked when a private tab group is requested to be closed.
++ * @param onShareTabGroupClick Invoked when a private tab group is requested to be shared.
++ * @param onDeleteTabGroupClick Invoked when a private tab group is requested to be deleted.
++ * @param onUngroupTabGroupClick Invoked when a private tab group is requested to be ungrouped.
++ * @param enteringGroupId The id of a group that should play its entrance animation.
++ * @param dragProcessingState Whether a drag and drop is still being saved.
++ * @param onEnteringGroupAnimationPlayed Invoked after the entrance animation finishes.
+  */
+ @Suppress("LongParameterList")
+ @Composable
+@@ -55,6 +64,14 @@ internal fun PrivateTabsPage(
+     onItemLongClick: (TabsTrayItem) -> Unit,
+     itemInteractionHandler: ItemInteractionHandler,
+     onUnlockPbmClick: () -> Unit,
++    onEditTabGroupClick: (TabsTrayItem.TabGroup) -> Unit,
++    onCloseTabGroupClick: (TabsTrayItem.TabGroup) -> Unit,
++    onShareTabGroupClick: (TabsTrayItem.TabGroup) -> Unit,
++    onDeleteTabGroupClick: (TabsTrayItem.TabGroup) -> Unit,
++    onUngroupTabGroupClick: (TabsTrayItem.TabGroup) -> Unit,
++    enteringGroupId: String?,
++    dragProcessingState: DragProcessingState,
++    onEnteringGroupAnimationPlayed: () -> Unit,
+ ) {
+     when {
+         state.tabs.isEmpty() -> {
+@@ -76,16 +93,19 @@ internal fun PrivateTabsPage(
+                 onTabClose = onTabClose,
+                 onItemClick = onItemClick,
+                 onItemLongClick = onItemLongClick,
+-                onEditTabGroupClick = {},
+-                onCloseTabGroupClick = {},
+-                onShareTabGroupClick = {},
+-                onDeleteTabGroupClick = {},
+-                onUngroupTabGroupClick = {},
++                onEditTabGroupClick = onEditTabGroupClick,
++                onCloseTabGroupClick = onCloseTabGroupClick,
++                onShareTabGroupClick = onShareTabGroupClick,
++                onDeleteTabGroupClick = onDeleteTabGroupClick,
++                onUngroupTabGroupClick = onUngroupTabGroupClick,
+                 onTabGroupOnboardingDismiss = {},
+-                dragAndDropEnabled = false,
++                dragAndDropEnabled = config.tabGroupsDragAndDropEnabled,
+                 displayTabGroupOnboarding = false,
+-                focusEnabled = true, // Drag and drop is not possible, so there's no reason to hide the focus state
+-                liveReorderEnabled = true, // Technically, trivially true as it uses ReorderableGrid today
++                focusEnabled = !config.tabGroupsDragAndDropEnabled,
++                liveReorderEnabled = config.tabGroupsLiveReorderEnabled,
++                enteringGroupId = enteringGroupId,
++                dragProcessingState = dragProcessingState,
++                onGroupEntranceAnimationPlayed = onEnteringGroupAnimationPlayed,
+             )
+         }
+     }
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/tabstray/TabsTray.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/tabstray/TabsTray.kt
+index 2f957e6..354a9f0 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/tabstray/TabsTray.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/tabstray/TabsTray.kt
+@@ -291,6 +291,24 @@ fun TabsTray(
+                             onItemLongClick = onItemLongClick,
+                             itemInteractionHandler = itemInteractionHandler,
+                             onUnlockPbmClick = onUnlockPbmClick,
++                            onEditTabGroupClick = { group ->
++                                onAction(TabGroupAction.EditTabGroupClicked(group = group))
++                            },
++                            onCloseTabGroupClick = { group ->
++                                onAction(TabGroupAction.CloseTabGroupClicked(group = group))
++                            },
++                            onShareTabGroupClick = onShareTabGroupClick,
++                            onDeleteTabGroupClick = { group ->
++                                onAction(TabGroupAction.DeleteClicked(group))
++                            },
++                            onUngroupTabGroupClick = { group ->
++                                onAction(TabGroupAction.UngroupRequested(group = group))
++                            },
++                            enteringGroupId = state.tabGroupState.enteringGroupId,
++                            dragProcessingState = state.tabGroupState.dragProcessingState,
++                            onEnteringGroupAnimationPlayed = {
++                                onAction(TabGroupAction.NewGroupAnimationFinished)
++                            },
+                         )
+                     }
+ 
+diff --git a/mobile/android/fenix/app/src/test/java/org/mozilla/fenix/tabstray/data/TabsSnapshotMapperTest.kt b/mobile/android/fenix/app/src/test/java/org/mozilla/fenix/tabstray/data/TabsSnapshotMapperTest.kt
+index 202d079..19bbac0 100644
+--- a/mobile/android/fenix/app/src/test/java/org/mozilla/fenix/tabstray/data/TabsSnapshotMapperTest.kt
++++ b/mobile/android/fenix/app/src/test/java/org/mozilla/fenix/tabstray/data/TabsSnapshotMapperTest.kt
+@@ -66,6 +66,26 @@ class TabsSnapshotMapperTest {
+         assertTrue { update.tabGroups.single().isMediaActive }
+     }
+ 
++    @Test
++    fun `WHEN a private tab is in a group THEN the group is on the private page only`() {
++        val group = createTabGroup(id = "group-1")
++        val update =
++            createSnapshot(
++                    privateTabs =
++                        listOf(
++                            createTab(id = "1", private = true, tabGroupId = group.id),
++                            createTab(id = "2", private = true, tabGroupId = group.id),
++                        ),
++                    tabGroups = listOf(group),
++                )
++                .toTabStorageUpdate()
++
++        assertEquals(expected = emptyList(), actual = update.tabGroups)
++        assertEquals(expected = listOf("group-1"), actual = update.privateTabs.map { it.id })
++        val displayed = update.privateTabs.single() as TabsTrayItem.TabGroup
++        assertEquals(expected = listOf("1", "2"), actual = displayed.tabs.map { it.id })
++    }
++
+     @Test
+     fun `WHEN tabs are mapped THEN the normal and private tabs are separated`() {
+         val normalTab = createTab(id = "1")

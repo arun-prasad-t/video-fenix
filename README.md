@@ -55,7 +55,7 @@ Firefox 161 already implements tab groups: a name, a color, drag one tab onto an
 
 Groups are saved with the profile. Ungroup, edit, share, and delete are the actions already built into the tab manager.
 
-Long-press a link and choose **Open in new tab in group**. The new tab joins the group you are already in. If the page is not in a group yet, the current tab and the new tab become a group named after the site, and the group strip appears.
+Long-press a link and choose **Open in new tab in group**. The new tab joins the group you are already in. If the page is not in a group yet, the current tab and the new tab become a group named after the site, and the group strip appears. The same actions work in a private tab: drag private tabs together, or use Add to group in the menu. A private group stays on the private tab page.
 
 ## Launcher icon
 
