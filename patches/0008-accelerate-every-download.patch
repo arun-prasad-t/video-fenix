@@ -1,0 +1,225 @@
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/downloads/DownloadService.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/downloads/DownloadService.kt
+index 5768ca8..3a5a518 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/downloads/DownloadService.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/downloads/DownloadService.kt
+@@ -18,9 +18,10 @@ import mozilla.components.support.utils.DownloadFileUtils
+ import org.mozilla.fenix.R
+ import org.mozilla.fenix.ext.components
+ import org.mozilla.fenix.settings.downloads.DownloadLocationManager
++import org.mozilla.fenix.videofen.AcceleratedDownloadClient
+ 
+ class DownloadService : AbstractFetchDownloadService() {
+-    override val httpClient by lazy { components.core.client }
++    override val httpClient by lazy { AcceleratedDownloadClient(applicationContext, components.core.client) }
+     override val store: BrowserStore by lazy { components.core.store }
+     override val style: Style by lazy { Style(R.color.fx_mobile_tertiary) }
+     override val notificationsDelegate: NotificationsDelegate by lazy { components.notificationsDelegate }
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/AcceleratedDownloadClient.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/AcceleratedDownloadClient.kt
+new file mode 100644
+index 0000000..932d7be
+--- /dev/null
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/AcceleratedDownloadClient.kt
+@@ -0,0 +1,45 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++package org.mozilla.fenix.videofen
++
++import android.content.Context
++import java.io.File
++import mozilla.components.concept.fetch.Client
++import mozilla.components.concept.fetch.Headers
++import mozilla.components.concept.fetch.MutableHeaders
++import mozilla.components.concept.fetch.Request
++import mozilla.components.concept.fetch.Response
++
++/**
++ * The browser's download service uses this client. When a file can be split,
++ * it is fetched in parallel parts first. The service then copies the finished
++ * file into the download folder, so the normal download list still records it.
++ */
++class AcceleratedDownloadClient(
++    private val context: Context,
++    private val base: Client,
++) : Client() {
++    override fun fetch(request: Request): Response {
++        if (request.headers?.get(Headers.Names.RANGE) != null) {
++            return base.fetch(request)
++        }
++        val headers = buildMap {
++            request.headers?.forEach { header -> put(header.name, header.value) }
++        }
++        val file = VideoDownloads.accelerate(context, request.url, headers) ?: return base.fetch(request)
++        return file.asResponse(request.url)
++    }
++
++    private fun File.asResponse(url: String): Response =
++        Response(
++            url = url,
++            status = 200,
++            headers = MutableHeaders(
++                Headers.Names.CONTENT_LENGTH to length().toString(),
++                Headers.Names.CONTENT_TYPE to "application/octet-stream",
++            ),
++            body = Response.Body(inputStream()),
++        )
++}
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/VideoDownloads.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/VideoDownloads.kt
+index 46999d7..c5f2bd6 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/VideoDownloads.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/VideoDownloads.kt
+@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
+ import kotlinx.coroutines.flow.StateFlow
+ import kotlinx.coroutines.flow.asStateFlow
+ import kotlinx.coroutines.launch
++import kotlinx.coroutines.runBlocking
+ 
+ /**
+  * Saves a stream in the style of a download manager: a file that accepts
+@@ -36,6 +37,23 @@ object VideoDownloads {
+     private val jobsInternal = MutableStateFlow<List<Job>>(emptyList())
+     val jobs: StateFlow<List<Job>> = jobsInternal.asStateFlow()
+ 
++    /**
++     * Downloads [url] in parallel parts, using [headers] from the browser (cookies and referrer).
++     * Returns null when the server will not split the file, so the normal download can proceed.
++     */
++    fun accelerate(context: Context, url: String, headers: Map<String, String>): File? = runBlocking {
++        if (!url.startsWith("http://") && !url.startsWith("https://")) {
++            return@runBlocking null
++        }
++        val referer = headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value.orEmpty()
++        val probed = runCatching { probe(url, referer, headers) }.getOrNull() ?: return@runBlocking null
++        if (!probed.ranges || probed.size < MIN_SPLIT_BYTES) {
++            return@runBlocking null
++        }
++        val name = fileName("", url)
++        runCatching { saveInParts(context, url, name, referer, headers) }.getOrNull()
++    }
++
+     fun enqueue(context: Context, url: String, title: String, referer: String) {
+         val name = fileName(title, url)
+         push(Job(name, "Starting"))
+@@ -55,8 +73,14 @@ object VideoDownloads {
+         }
+     }
+ 
+-    private suspend fun saveInParts(context: Context, url: String, name: String, referer: String): File {
+-        val probe = probe(url, referer)
++    private suspend fun saveInParts(
++        context: Context,
++        url: String,
++        name: String,
++        referer: String,
++        headers: Map<String, String> = emptyMap(),
++    ): File {
++        val probe = probe(url, referer, headers)
+         val directory = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, "VideoFenix")
+         directory.mkdirs()
+         val file = File(directory, name)
+@@ -68,7 +92,7 @@ object VideoDownloads {
+                 async {
+                     val start = if (partCount == 1) 0L else probe.size * index / partCount
+                     val end = if (partCount == 1 || probe.size < 0) -1L else probe.size * (index + 1) / partCount - 1
+-                    downloadPart(url, referer, start, end, temps[index]) { fraction ->
++                    downloadPart(url, referer, headers, start, end, temps[index]) { fraction ->
+                         progress[index] = fraction
+                         replace(
+                             name,
+@@ -88,8 +112,8 @@ object VideoDownloads {
+         return file
+     }
+ 
+-    private fun probe(url: String, referer: String): Probe {
+-        val connection = open(url, referer, range = "bytes=0-0")
++    private fun probe(url: String, referer: String, headers: Map<String, String> = emptyMap()): Probe {
++        val connection = open(url, referer, headers, range = "bytes=0-0")
+         try {
+             if (connection.responseCode == HTTP_PARTIAL) {
+                 val total = connection.getHeaderField("Content-Range")?.substringAfter('/')?.toLongOrNull() ?: -1L
+@@ -104,13 +128,14 @@ object VideoDownloads {
+     private fun downloadPart(
+         url: String,
+         referer: String,
++        headers: Map<String, String>,
+         start: Long,
+         end: Long,
+         destination: File,
+         onProgress: (Double) -> Unit,
+     ) {
+         val range = if (end >= start && start >= 0) "bytes=$start-$end" else null
+-        val connection = open(url, referer, range)
++        val connection = open(url, referer, headers, range)
+         try {
+             if (range != null && connection.responseCode != HTTP_PARTIAL) {
+                 error("This server will not split the file")
+@@ -198,7 +223,7 @@ object VideoDownloads {
+     }
+ 
+     private fun httpText(url: String, referer: String): String {
+-        val connection = open(url, referer, range = null)
++        val connection = open(url, referer, emptyMap(), range = null)
+         try {
+             return connection.inputStream.bufferedReader().use { it.readText() }
+         } finally {
+@@ -207,7 +232,7 @@ object VideoDownloads {
+     }
+ 
+     private fun httpBytes(url: String, referer: String, output: java.io.OutputStream) {
+-        val connection = open(url, referer, range = null)
++        val connection = open(url, referer, emptyMap(), range = null)
+         try {
+             connection.inputStream.use { input -> input.copyTo(output) }
+         } finally {
+@@ -215,12 +240,22 @@ object VideoDownloads {
+         }
+     }
+ 
+-    private fun open(url: String, referer: String, range: String?): HttpURLConnection {
++    private fun open(
++        url: String,
++        referer: String,
++        headers: Map<String, String>,
++        range: String?,
++    ): HttpURLConnection {
+         val connection = URL(url).openConnection() as HttpURLConnection
+         connection.instanceFollowRedirects = true
+         connection.connectTimeout = 20_000
+         connection.readTimeout = 30_000
+         connection.setRequestProperty("User-Agent", USER_AGENT)
++        headers.forEach { (name, value) ->
++            if (!name.equals("Range", ignoreCase = true) && !name.equals("Host", ignoreCase = true)) {
++                connection.setRequestProperty(name, value)
++            }
++        }
+         if (referer.isNotBlank()) {
+             connection.setRequestProperty("Referer", referer)
+         }
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/WatchLayer.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/WatchLayer.kt
+index 5ff3c7b..fb4749c 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/WatchLayer.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/WatchLayer.kt
+@@ -143,6 +143,7 @@ private fun WatchHost(onExpanded: (Boolean) -> Unit) {
+     val context = LocalContext.current
+     val revision by WatchFlags.revision.collectAsState()
+     val pages by StreamCatalog.pages.collectAsState()
++    val jobs by VideoDownloads.jobs.collectAsState()
+     val settings = context.components.settings
+     val playerOn = revision >= 0 && settings.videoFenWatchPlayerEnabled
+     val downloadsOn = settings.videoFenDownloadsEnabled
+@@ -152,8 +153,13 @@ private fun WatchHost(onExpanded: (Boolean) -> Unit) {
+     androidx.compose.runtime.LaunchedEffect(pages) {
+         WatchLayer.pinOpenTabs(context)
+     }
++    androidx.compose.runtime.LaunchedEffect(jobs.size) {
++        if (jobs.isNotEmpty()) {
++            open = true
++        }
++    }
+ 
+-    val visible = playerOn || downloadsOn
++    val visible = playerOn || downloadsOn || jobs.isNotEmpty()
+     androidx.compose.runtime.SideEffect {
+         onExpanded(open && visible)
+     }
