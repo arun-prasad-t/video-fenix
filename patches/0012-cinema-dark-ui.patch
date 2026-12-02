@@ -1,0 +1,476 @@
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/theme/FirefoxTheme.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/theme/FirefoxTheme.kt
+index 9185fef..4ebc43c 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/theme/FirefoxTheme.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/theme/FirefoxTheme.kt
+@@ -13,10 +13,6 @@ import mozilla.components.compose.base.theme.AcornGradientScheme
+ import mozilla.components.compose.base.theme.AcornTheme
+ import mozilla.components.compose.base.theme.AcornTypography
+ import mozilla.components.compose.base.theme.Theme
+-import mozilla.components.compose.base.theme.acornDarkColorScheme
+-import mozilla.components.compose.base.theme.acornLightColorScheme
+-import mozilla.components.compose.base.theme.acornOledColorScheme
+-import mozilla.components.compose.base.theme.acornPrivateColorScheme
+ import mozilla.components.compose.base.theme.darkAcornGradientScheme
+ import mozilla.components.compose.base.theme.darkColorPalette
+ import mozilla.components.compose.base.theme.layout.AcornLayout
+@@ -49,10 +45,10 @@ fun FirefoxTheme(
+ 
+     val colorScheme: ColorScheme =
+         when (theme) {
+-            Theme.Light -> acornLightColorScheme()
+-            Theme.Dark -> acornDarkColorScheme()
+-            Theme.Oled -> acornOledColorScheme()
+-            Theme.Private -> acornPrivateColorScheme()
++            Theme.Light -> videoFenLightColorScheme()
++            Theme.Dark -> videoFenDarkColorScheme()
++            Theme.Oled -> videoFenDarkColorScheme()
++            Theme.Private -> videoFenPrivateColorScheme()
+         }
+ 
+     val gradients: AcornGradientScheme =
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/theme/VideoFenPalette.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/theme/VideoFenPalette.kt
+new file mode 100644
+index 0000000..5bdae02
+--- /dev/null
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/theme/VideoFenPalette.kt
+@@ -0,0 +1,113 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++package org.mozilla.fenix.theme
++
++import androidx.compose.material3.ColorScheme
++import androidx.compose.material3.darkColorScheme
++import androidx.compose.material3.lightColorScheme
++import androidx.compose.ui.graphics.Color
++
++/**
++ * Cinema dark palette for Video Fenix. White on the play red is 4.70:1.
++ * Body text on black is above 8:1.
++ */
++private val Play = Color(0xFFE11D48)
++private val OnPlay = Color(0xFFFFFFFF)
++private val Ink = Color(0xFF0F0F23)
++private val Indigo = Color(0xFF1E1B4B)
++private val Night = Color(0xFF000000)
++private val Paper = Color(0xFFF8FAFC)
++private val Card = Color(0xFF0C0C0D)
++private val Muted = Color(0xFF181818)
++private val MutedText = Color(0xFF94A3B8)
++private val Line = Color(0xFF312E81)
++
++fun videoFenDarkColorScheme(): ColorScheme =
++    darkColorScheme(
++        primary = Play,
++        onPrimary = OnPlay,
++        primaryContainer = Indigo,
++        onPrimaryContainer = Paper,
++        inversePrimary = Play,
++        secondary = Indigo,
++        onSecondary = Paper,
++        secondaryContainer = Ink,
++        onSecondaryContainer = Paper,
++        tertiary = Play,
++        onTertiary = OnPlay,
++        tertiaryContainer = Indigo,
++        onTertiaryContainer = Paper,
++        background = Night,
++        onBackground = Paper,
++        surface = Night,
++        onSurface = Paper,
++        surfaceVariant = Muted,
++        onSurfaceVariant = MutedText,
++        surfaceTint = Play,
++        inverseSurface = Paper,
++        inverseOnSurface = Night,
++        error = Color(0xFFEF4444),
++        onError = Night,
++        errorContainer = Color(0xFF7F1D1D),
++        onErrorContainer = Paper,
++        outline = Line,
++        outlineVariant = Indigo,
++        scrim = Color(0xCC000000),
++        surfaceBright = Color(0xFF1C1C1F),
++        surfaceDim = Night,
++        surfaceContainer = Card,
++        surfaceContainerHigh = Color(0xFF141416),
++        surfaceContainerHighest = Color(0xFF1C1C1F),
++        surfaceContainerLow = Night,
++        surfaceContainerLowest = Night,
++    )
++
++fun videoFenPrivateColorScheme(): ColorScheme =
++    videoFenDarkColorScheme().copy(
++        background = Ink,
++        surface = Ink,
++        surfaceContainer = Indigo,
++        surfaceContainerHigh = Color(0xFF2A2758),
++    )
++
++fun videoFenLightColorScheme(): ColorScheme =
++    lightColorScheme(
++        primary = Play,
++        onPrimary = OnPlay,
++        primaryContainer = Color(0xFFFFE4E6),
++        onPrimaryContainer = Color(0xFF450A0A),
++        inversePrimary = Play,
++        secondary = Indigo,
++        onSecondary = OnPlay,
++        secondaryContainer = Color(0xFFE0E7FF),
++        onSecondaryContainer = Ink,
++        tertiary = Play,
++        onTertiary = OnPlay,
++        tertiaryContainer = Color(0xFFFFE4E6),
++        onTertiaryContainer = Color(0xFF450A0A),
++        background = Color(0xFFFAFAFA),
++        onBackground = Ink,
++        surface = Color(0xFFFFFFFF),
++        onSurface = Ink,
++        surfaceVariant = Color(0xFFF0EDF1),
++        onSurfaceVariant = Color(0xFF475569),
++        surfaceTint = Play,
++        inverseSurface = Ink,
++        inverseOnSurface = Paper,
++        error = Color(0xFFDC2626),
++        onError = OnPlay,
++        errorContainer = Color(0xFFFEE2E2),
++        onErrorContainer = Color(0xFF450A0A),
++        outline = Color(0xFFCBD5E1),
++        outlineVariant = Color(0xFFE2E8F0),
++        scrim = Color(0x99000000),
++        surfaceBright = Color(0xFFFFFFFF),
++        surfaceDim = Color(0xFFF1F5F9),
++        surfaceContainer = Color(0xFFFFFFFF),
++        surfaceContainerHigh = Color(0xFFF8FAFC),
++        surfaceContainerHighest = Color(0xFFF1F5F9),
++        surfaceContainerLow = Color(0xFFFAFAFA),
++        surfaceContainerLowest = Color(0xFFFFFFFF),
++    )
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt
+index 38131e0..2459c04 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt
+@@ -1257,7 +1257,7 @@ class Settings(
+     var shouldUseDarkTheme by
+         booleanPreference(
+             appContext.getPreferenceKey(R.string.pref_key_dark_theme),
+-            default = false,
++            default = true,
+         )
+ 
+     var shouldUseOledTheme by
+diff --git a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/WatchLayer.kt b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/WatchLayer.kt
+index 6489cf0..f7bd509 100644
+--- a/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/WatchLayer.kt
++++ b/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/videofen/WatchLayer.kt
+@@ -17,6 +17,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.defaultMinSize
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.Spacer
+ import androidx.compose.foundation.layout.fillMaxHeight
+@@ -67,14 +68,15 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+ import androidx.media3.ui.PlayerView
+ import org.mozilla.fenix.ext.components
+ 
+-private val Ink = Color(0xFF14161C)
+-private val Ivory = Color(0xFFF4F1EA)
+-private val Amber = Color(0xFFE8A54B)
+-private val Sheet = Color(0xFF1C1F27)
+-private val Muted = Color(0xFFB7B1A6)
++private val Ink = Color(0xFF000000)
++private val Ivory = Color(0xFFF8FAFC)
++private val Amber = Color(0xFFFB7185)
++private val Play = Color(0xFFE11D48)
++private val Sheet = Color(0xFF0C0C0D)
++private val Muted = Color(0xFF94A3B8)
+ 
+ private val WatchScheme = darkColorScheme(
+-    primary = Amber,
++    primary = Play,
+     onPrimary = Ink,
+     background = Ink,
+     surface = Sheet,
+@@ -241,8 +243,9 @@ private fun WatchChip(pages: List<StreamCatalog.Page>, onClick: () -> Unit) {
+     }
+     Row(
+         modifier = Modifier
++            .defaultMinSize(minHeight = 48.dp)
+             .clip(RoundedCornerShape(999.dp))
+-            .background(Ink)
++            .background(Color(0xFF1C1C1F))
+             .clickable(onClick = onClick)
+             .padding(horizontal = 16.dp, vertical = 12.dp),
+         verticalAlignment = Alignment.CenterVertically,
+@@ -306,7 +309,7 @@ private fun WatchList(
+                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                         Button(
+                             onClick = { onPlay(stream) },
+-                            colors = ButtonDefaults.buttonColors(containerColor = Amber, contentColor = Ink),
++                            colors = ButtonDefaults.buttonColors(containerColor = Play, contentColor = Ivory),
+                         ) { Text("Play") }
+                         if (downloadsOn) {
+                             TextButton(onClick = { onSave(stream, title) }) {
+diff --git a/mobile/android/fenix/app/src/main/res/values-night/colors.xml b/mobile/android/fenix/app/src/main/res/values-night/colors.xml
+index 119294d..ab9981d 100644
+--- a/mobile/android/fenix/app/src/main/res/values-night/colors.xml
++++ b/mobile/android/fenix/app/src/main/res/values-night/colors.xml
+@@ -4,66 +4,66 @@
+    - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+ <resources xmlns:tools="http://schemas.android.com/tools">
+     <!-- Material3 color variables -->
+-    <color name="fx_mobile_primary">@color/novaViolet20</color>
+-    <color name="fx_mobile_on_primary">@color/novaGray80</color>
+-    <color name="fx_mobile_primary_container">@color/novaViolet60</color>
+-    <color name="fx_mobile_on_primary_container">@color/novaVioletDesaturated0</color>
+-    <color name="fx_mobile_primary_inverse">@color/novaViolet70</color>
+-    <color name="fx_mobile_secondary">@color/novaGray20</color>
+-    <color name="fx_mobile_on_secondary">@color/novaGray80</color>
+-    <color name="fx_mobile_secondary_container">@color/novaVioletDesaturated70</color>
+-    <color name="fx_mobile_on_secondary_container">@color/novaVioletDesaturated0</color>
+-    <color name="fx_mobile_tertiary">@color/novaViolet30</color>
+-    <color name="fx_mobile_on_tertiary">@color/novaGray80</color>
+-    <color name="fx_mobile_tertiary_container">@color/novaVioletDesaturated90</color>
+-    <color name="fx_mobile_on_tertiary_container">@color/novaVioletDesaturated0</color>
+-    <color name="fx_mobile_background">@color/novaGray75</color>
+-    <color name="fx_mobile_on_background">@color/novaVioletDesaturated0</color>
+-    <color name="fx_mobile_surface">@color/novaGray75</color>
+-    <color name="fx_mobile_on_surface">@color/novaVioletDesaturated0</color>
+-    <color name="fx_mobile_surface_variant">@color/novaGray65</color>
+-    <color name="fx_mobile_on_surface_variant">@color/novaVioletDesaturated0A70</color>
+-    <color name="fx_mobile_surface_inverse">@color/novaGray30</color>
+-    <color name="fx_mobile_on_surface_inverse">@color/novaGray80</color>
+-    <color name="fx_mobile_error">@color/novaRed30</color>
+-    <color name="fx_mobile_on_error">@color/novaGray80</color>
+-    <color name="fx_mobile_error_container">@color/novaRed70</color>
+-    <color name="fx_mobile_on_error_container">@color/novaVioletDesaturated0</color>
+-    <color name="fx_mobile_information">@color/novaBlue30</color>
+-    <color name="fx_mobile_on_information">@color/novaGray80</color>
+-    <color name="fx_mobile_information_container">@color/novaBlue70</color>
+-    <color name="fx_mobile_on_information_container">@color/novaVioletDesaturated0</color>
+-    <color name="fx_mobile_success">@color/novaGreen30</color>
+-    <color name="fx_mobile_on_success">@color/novaGray80</color>
+-    <color name="fx_mobile_success_container">@color/novaGreen70</color>
+-    <color name="fx_mobile_on_success_container">@color/novaVioletDesaturated0</color>
+-    <color name="fx_mobile_warning">@color/novaYellow30</color>
+-    <color name="fx_mobile_on_warning">@color/novaGray80</color>
+-    <color name="fx_mobile_warning_container">@color/novaYellow70</color>
+-    <color name="fx_mobile_on_warning_container">@color/novaVioletDesaturated0</color>
+-    <color name="fx_mobile_outline">@color/novaGray45</color>
+-    <color name="fx_mobile_outline_variant">@color/novaGray60</color>
+-    <color name="fx_mobile_sheet_outline">@color/novaGray75</color>
+-    <color name="fx_mobile_surface_bright">@color/novaGray65</color>
+-    <color name="fx_mobile_surface_dim">@color/novaGray85</color>
+-    <color name="fx_mobile_surface_container">@color/novaGray75</color>
+-    <color name="fx_mobile_surface_container_high">@color/novaGray70</color>
+-    <color name="fx_mobile_surface_container_highest">@color/novaGray65</color>
+-    <color name="fx_mobile_surface_container_low">@color/novaGray80</color>
+-    <color name="fx_mobile_surface_container_lowest">@color/novaGray85</color>
+-    <color name="fx_mobile_surface_container_selected">@color/novaGray55</color>
+-    <color name="fx_mobile_autofill_text">@color/novaVioletDesaturated30A55</color>
+-    <color name="fx_mobile_selected_text">@color/novaGray45A80</color>
+-    <color name="fx_mobile_icon_private">@color/novaViolet50</color>
+-    <color name="fx_mobile_scrim">@color/novaBlackA50</color>
++    <color name="fx_mobile_primary">#E11D48</color>
++    <color name="fx_mobile_on_primary">#FFFFFF</color>
++    <color name="fx_mobile_primary_container">#1E1B4B</color>
++    <color name="fx_mobile_on_primary_container">#F8FAFC</color>
++    <color name="fx_mobile_primary_inverse">#FB7185</color>
++    <color name="fx_mobile_secondary">#1E1B4B</color>
++    <color name="fx_mobile_on_secondary">#F8FAFC</color>
++    <color name="fx_mobile_secondary_container">#0F0F23</color>
++    <color name="fx_mobile_on_secondary_container">#F8FAFC</color>
++    <color name="fx_mobile_tertiary">#E11D48</color>
++    <color name="fx_mobile_on_tertiary">#FFFFFF</color>
++    <color name="fx_mobile_tertiary_container">#1E1B4B</color>
++    <color name="fx_mobile_on_tertiary_container">#F8FAFC</color>
++    <color name="fx_mobile_background">#000000</color>
++    <color name="fx_mobile_on_background">#F8FAFC</color>
++    <color name="fx_mobile_surface">#000000</color>
++    <color name="fx_mobile_on_surface">#F8FAFC</color>
++    <color name="fx_mobile_surface_variant">#181818</color>
++    <color name="fx_mobile_on_surface_variant">#94A3B8</color>
++    <color name="fx_mobile_surface_inverse">#F8FAFC</color>
++    <color name="fx_mobile_on_surface_inverse">#000000</color>
++    <color name="fx_mobile_error">#EF4444</color>
++    <color name="fx_mobile_on_error">#000000</color>
++    <color name="fx_mobile_error_container">#7F1D1D</color>
++    <color name="fx_mobile_on_error_container">#F8FAFC</color>
++    <color name="fx_mobile_information">#93C5FD</color>
++    <color name="fx_mobile_on_information">#000000</color>
++    <color name="fx_mobile_information_container">#1E3A8A</color>
++    <color name="fx_mobile_on_information_container">#F8FAFC</color>
++    <color name="fx_mobile_success">#86EFAC</color>
++    <color name="fx_mobile_on_success">#000000</color>
++    <color name="fx_mobile_success_container">#14532D</color>
++    <color name="fx_mobile_on_success_container">#F8FAFC</color>
++    <color name="fx_mobile_warning">#FDE68A</color>
++    <color name="fx_mobile_on_warning">#000000</color>
++    <color name="fx_mobile_warning_container">#78350F</color>
++    <color name="fx_mobile_on_warning_container">#F8FAFC</color>
++    <color name="fx_mobile_outline">#312E81</color>
++    <color name="fx_mobile_outline_variant">#1E1B4B</color>
++    <color name="fx_mobile_sheet_outline">#1C1C1F</color>
++    <color name="fx_mobile_surface_bright">#1C1C1F</color>
++    <color name="fx_mobile_surface_dim">#000000</color>
++    <color name="fx_mobile_surface_container">#0C0C0D</color>
++    <color name="fx_mobile_surface_container_high">#141416</color>
++    <color name="fx_mobile_surface_container_highest">#1C1C1F</color>
++    <color name="fx_mobile_surface_container_low">#000000</color>
++    <color name="fx_mobile_surface_container_lowest">#000000</color>
++    <color name="fx_mobile_surface_container_selected">#1E1B4B</color>
++    <color name="fx_mobile_autofill_text">#FB7185</color>
++    <color name="fx_mobile_selected_text">#F8FAFC</color>
++    <color name="fx_mobile_icon_private">#A5B4FC</color>
++    <color name="fx_mobile_scrim">#CC000000</color>
+ 
+-    <color name="fx_mobile_splashscreen_background">#210340</color>
++    <color name="fx_mobile_splashscreen_background">#000000</color>
+ 
+     <!-- Design system color variables -->
+ 
+     <!-- Layers -->
+     <!-- Card background, Menu background, Dialog, Banner -->
+-    <color name="fx_mobile_layer_color_2">@color/photonDarkGrey30</color>
++    <color name="fx_mobile_layer_color_2">#0C0C0D</color>
+     <!-- Warning background -->
+     <color name="fx_mobile_layer_color_warning">@color/photonYellow70A77</color>
+     <!-- Error background -->
+diff --git a/mobile/android/fenix/app/src/main/res/values/colors.xml b/mobile/android/fenix/app/src/main/res/values/colors.xml
+index 6d88e56..837e854 100644
+--- a/mobile/android/fenix/app/src/main/res/values/colors.xml
++++ b/mobile/android/fenix/app/src/main/res/values/colors.xml
+@@ -4,66 +4,66 @@
+    - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+ <resources xmlns:tools="http://schemas.android.com/tools">
+     <!-- Material3 color variables -->
+-    <color name="fx_mobile_primary">@color/novaViolet70</color>
+-    <color name="fx_mobile_on_primary">@color/novaWhite</color>
+-    <color name="fx_mobile_primary_container">@color/novaViolet20</color>
+-    <color name="fx_mobile_on_primary_container">@color/novaVioletDesaturated90</color>
+-    <color name="fx_mobile_primary_inverse">@color/novaViolet20</color>
+-    <color name="fx_mobile_secondary">@color/novaGray50</color>
+-    <color name="fx_mobile_on_secondary">@color/novaWhite</color>
+-    <color name="fx_mobile_secondary_container">@color/novaVioletDesaturated10</color>
+-    <color name="fx_mobile_on_secondary_container">@color/novaVioletDesaturated90</color>
+-    <color name="fx_mobile_tertiary">@color/novaViolet50</color>
+-    <color name="fx_mobile_on_tertiary">@color/novaWhite</color>
+-    <color name="fx_mobile_tertiary_container">@color/novaViolet0</color>
+-    <color name="fx_mobile_on_tertiary_container">@color/novaVioletDesaturated90</color>
+-    <color name="fx_mobile_background">@color/novaGray5</color>
+-    <color name="fx_mobile_on_background">@color/novaVioletDesaturated90</color>
+-    <color name="fx_mobile_surface">@color/novaGray5</color>
+-    <color name="fx_mobile_on_surface">@color/novaVioletDesaturated90</color>
+-    <color name="fx_mobile_surface_variant">@color/novaGray15</color>
+-    <color name="fx_mobile_on_surface_variant">@color/novaVioletDesaturated90A70</color>
+-    <color name="fx_mobile_surface_inverse">@color/novaGray70</color>
+-    <color name="fx_mobile_on_surface_inverse">@color/novaWhite</color>
+-    <color name="fx_mobile_error">@color/novaRed50</color>
+-    <color name="fx_mobile_on_error">@color/novaWhite</color>
+-    <color name="fx_mobile_error_container">@color/novaRed10</color>
+-    <color name="fx_mobile_on_error_container">@color/novaVioletDesaturated90</color>
+-    <color name="fx_mobile_information">@color/novaBlue50</color>
+-    <color name="fx_mobile_on_information">@color/novaWhite</color>
+-    <color name="fx_mobile_information_container">@color/novaBlue10</color>
+-    <color name="fx_mobile_on_information_container">@color/novaVioletDesaturated90</color>
+-    <color name="fx_mobile_success">@color/novaGreen50</color>
+-    <color name="fx_mobile_on_success">@color/novaWhite</color>
+-    <color name="fx_mobile_success_container">@color/novaGreen10</color>
+-    <color name="fx_mobile_on_success_container">@color/novaVioletDesaturated90</color>
+-    <color name="fx_mobile_warning">@color/novaYellow50</color>
+-    <color name="fx_mobile_on_warning">@color/novaWhite</color>
+-    <color name="fx_mobile_warning_container">@color/novaYellow10</color>
+-    <color name="fx_mobile_on_warning_container">@color/novaVioletDesaturated90</color>
+-    <color name="fx_mobile_outline">@color/novaGray45</color>
+-    <color name="fx_mobile_outline_variant">@color/novaGray15</color>
+-    <color name="fx_mobile_sheet_outline">@color/novaGray5</color>
+-    <color name="fx_mobile_surface_bright">@color/novaWhite</color>
+-    <color name="fx_mobile_surface_dim">@color/novaGray15</color>
+-    <color name="fx_mobile_surface_container">@color/novaGray5</color>
+-    <color name="fx_mobile_surface_container_high">@color/novaGray10</color>
+-    <color name="fx_mobile_surface_container_highest">@color/novaGray15</color>
+-    <color name="fx_mobile_surface_container_low">@color/novaGray0</color>
+-    <color name="fx_mobile_surface_container_lowest">@color/novaWhite</color>
+-    <color name="fx_mobile_surface_container_selected">@color/novaGray25</color>
+-    <color name="fx_mobile_autofill_text">@color/novaVioletDesaturated30</color>
+-    <color name="fx_mobile_selected_text">@color/novaGray35</color>
+-    <color name="fx_mobile_icon_private">@color/novaViolet50</color>
+-    <color name="fx_mobile_scrim">@color/novaBlackA50</color>
+-
+-    <color name="fx_mobile_splashscreen_background">#FCF3EE</color>
++    <color name="fx_mobile_primary">#E11D48</color>
++    <color name="fx_mobile_on_primary">#FFFFFF</color>
++    <color name="fx_mobile_primary_container">#FFE4E6</color>
++    <color name="fx_mobile_on_primary_container">#450A0A</color>
++    <color name="fx_mobile_primary_inverse">#E11D48</color>
++    <color name="fx_mobile_secondary">#1E1B4B</color>
++    <color name="fx_mobile_on_secondary">#FFFFFF</color>
++    <color name="fx_mobile_secondary_container">#E0E7FF</color>
++    <color name="fx_mobile_on_secondary_container">#0F0F23</color>
++    <color name="fx_mobile_tertiary">#E11D48</color>
++    <color name="fx_mobile_on_tertiary">#FFFFFF</color>
++    <color name="fx_mobile_tertiary_container">#FFE4E6</color>
++    <color name="fx_mobile_on_tertiary_container">#450A0A</color>
++    <color name="fx_mobile_background">#FAFAFA</color>
++    <color name="fx_mobile_on_background">#0F0F23</color>
++    <color name="fx_mobile_surface">#FFFFFF</color>
++    <color name="fx_mobile_on_surface">#0F0F23</color>
++    <color name="fx_mobile_surface_variant">#F0EDF1</color>
++    <color name="fx_mobile_on_surface_variant">#475569</color>
++    <color name="fx_mobile_surface_inverse">#0F0F23</color>
++    <color name="fx_mobile_on_surface_inverse">#F8FAFC</color>
++    <color name="fx_mobile_error">#DC2626</color>
++    <color name="fx_mobile_on_error">#FFFFFF</color>
++    <color name="fx_mobile_error_container">#FEE2E2</color>
++    <color name="fx_mobile_on_error_container">#450A0A</color>
++    <color name="fx_mobile_information">#1D4ED8</color>
++    <color name="fx_mobile_on_information">#FFFFFF</color>
++    <color name="fx_mobile_information_container">#DBEAFE</color>
++    <color name="fx_mobile_on_information_container">#0F0F23</color>
++    <color name="fx_mobile_success">#15803D</color>
++    <color name="fx_mobile_on_success">#FFFFFF</color>
++    <color name="fx_mobile_success_container">#DCFCE7</color>
++    <color name="fx_mobile_on_success_container">#052E16</color>
++    <color name="fx_mobile_warning">#A16207</color>
++    <color name="fx_mobile_on_warning">#FFFFFF</color>
++    <color name="fx_mobile_warning_container">#FEF3C7</color>
++    <color name="fx_mobile_on_warning_container">#451A03</color>
++    <color name="fx_mobile_outline">#CBD5E1</color>
++    <color name="fx_mobile_outline_variant">#E2E8F0</color>
++    <color name="fx_mobile_sheet_outline">#E2E8F0</color>
++    <color name="fx_mobile_surface_bright">#FFFFFF</color>
++    <color name="fx_mobile_surface_dim">#F1F5F9</color>
++    <color name="fx_mobile_surface_container">#FFFFFF</color>
++    <color name="fx_mobile_surface_container_high">#F8FAFC</color>
++    <color name="fx_mobile_surface_container_highest">#F1F5F9</color>
++    <color name="fx_mobile_surface_container_low">#FAFAFA</color>
++    <color name="fx_mobile_surface_container_lowest">#FFFFFF</color>
++    <color name="fx_mobile_surface_container_selected">#FFE4E6</color>
++    <color name="fx_mobile_autofill_text">#BE123C</color>
++    <color name="fx_mobile_selected_text">#0F0F23</color>
++    <color name="fx_mobile_icon_private">#4F46E5</color>
++    <color name="fx_mobile_scrim">#99000000</color>
++
++    <color name="fx_mobile_splashscreen_background">#FAFAFA</color>
+ 
+     <!-- Design system color variables -->
+ 
+     <!-- Layers -->
+     <!-- Card background, Menu background, Dialog, Banner -->
+-    <color name="fx_mobile_layer_color_2">@color/novaWhite</color>
++    <color name="fx_mobile_layer_color_2">#FFFFFF</color>
+     <!-- Warning background -->
+     <color name="fx_mobile_layer_color_warning">@color/photonYellow20</color>
+     <!-- Error background -->
+@@ -258,7 +258,7 @@
+     <color name="device_foreground">@color/photonInk80</color>
+ 
+     <!-- Launcher Icon colors -->
+-    <color name="ic_launcher_background">#14161C</color>
++    <color name="ic_launcher_background">#FDFDFD</color>
+ 
+     <!-- Private Browsing Mode Persistent Notification -->
+     <color name="pbm_notification_color">@color/photonViolet70</color>

@@ -6,6 +6,8 @@ This repository is the fork layer. It does not contain the Firefox source. `scri
 
 Video Fenix is not affiliated with Mozilla. Firefox and Firefox for Android are trademarks of the Mozilla Foundation. Do not ship this with Mozilla branding.
 
+The interface is a cinema dark theme: black surfaces, off-white text, and a play-red accent. New installs open in dark. Light mode stays available in Customize, with the same accent on an off-white field. A new install that already saved the old light setting keeps that choice until Dark is selected.
+
 ## What the first patch does
 
 `patches/0001-video-fenix-identity-and-watch-mode.patch`
